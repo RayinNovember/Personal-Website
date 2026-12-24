@@ -1,0 +1,2168 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Ray Wang">
+<meta name="dcterms.date" content="2026-12-14">
+<meta name="description" content="Deriving Prophet’s log posterior and its gradient, and fitting the model with a hand-written HMC sampler.">
+
+<title>Prophet from Scratch with Hamiltonian Monte Carlo – Ray Wang</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64ebb001c9d1dfa6b938783d93504fa9.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-5147b5e0683c0cbb752f120b372423d4.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64ebb001c9d1dfa6b938783d93504fa9.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-91d4581e0085c3102df8f061bcc1b593.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-75345df3f4d3b58d42d9632ba1e2b98b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-91d4581e0085c3102df8f061bcc1b593.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/all.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/latex-fontsize.css" rel="stylesheet">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>.cell-output-display img { max-width: 100%; height: auto; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Ray Wang</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../blog/index.html"> 
+<span class="menu-text">Blog</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../project/index.html"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../portfolio/index.html"> 
+<span class="menu-text">Portfolio</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+    <a href="https://github.com/" title="" class="quarto-navigation-tool px-1" aria-label=""><i class="bi bi-github"></i></a>
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns">
+<div id="title-block-header-title" class="quarto-title page-columns page-full page-layout-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);">
+<h1 class="title">Prophet from Scratch with Hamiltonian Monte Carlo</h1>
+    <div class="quarto-categories">
+        <div class="quarto-category">Statistics</div>
+        <div class="quarto-category">Time Series</div>
+        <div class="quarto-category">Forecasting</div>
+        <div class="quarto-category">Prophet</div>
+      </div>
+  </div>
+
+<div>
+  <div id="title-block-title-desc" class="description pt-4">
+    Deriving Prophet’s log posterior and its gradient, and fitting the model with a hand-written HMC sampler.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Ray Wang </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 14, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+
+</header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#simplified-matrix-form-of-prophet" id="toc-simplified-matrix-form-of-prophet" class="nav-link" data-scroll-target="#simplified-matrix-form-of-prophet">Simplified Matrix Form of Prophet</a></li>
+  <li><a href="#log-posterior" id="toc-log-posterior" class="nav-link" data-scroll-target="#log-posterior">Log Posterior</a>
+  <ul class="collapse">
+  <li><a href="#the-log-likelihood" id="toc-the-log-likelihood" class="nav-link" data-scroll-target="#the-log-likelihood">The Log Likelihood</a></li>
+  <li><a href="#the-log-priors" id="toc-the-log-priors" class="nav-link" data-scroll-target="#the-log-priors">The Log Priors</a></li>
+  <li><a href="#sampling-logsigma-instead-of-sigma" id="toc-sampling-logsigma-instead-of-sigma" class="nav-link" data-scroll-target="#sampling-logsigma-instead-of-sigma">Sampling <span class="math inline">\(\log\sigma\)</span> instead of <span class="math inline">\(\sigma\)</span></a></li>
+  <li><a href="#the-full-log-posterior" id="toc-the-full-log-posterior" class="nav-link" data-scroll-target="#the-full-log-posterior">The Full Log Posterior</a></li>
+  </ul></li>
+  <li><a href="#gradient-of-the-log-posterior" id="toc-gradient-of-the-log-posterior" class="nav-link" data-scroll-target="#gradient-of-the-log-posterior">Gradient of the Log Posterior</a>
+  <ul class="collapse">
+  <li><a href="#gradient-of-the-log-priors" id="toc-gradient-of-the-log-priors" class="nav-link" data-scroll-target="#gradient-of-the-log-priors">Gradient of the Log Priors</a></li>
+  <li><a href="#gradient-of-the-log-likelihood" id="toc-gradient-of-the-log-likelihood" class="nav-link" data-scroll-target="#gradient-of-the-log-likelihood">Gradient of the Log Likelihood</a></li>
+  <li><a href="#the-full-gradient" id="toc-the-full-gradient" class="nav-link" data-scroll-target="#the-full-gradient">The Full Gradient</a></li>
+  </ul></li>
+  <li><a href="#code-implementation" id="toc-code-implementation" class="nav-link" data-scroll-target="#code-implementation">Code Implementation</a>
+  <ul class="collapse">
+  <li><a href="#data-simulation" id="toc-data-simulation" class="nav-link" data-scroll-target="#data-simulation">Data Simulation</a></li>
+  <li><a href="#prophet-matrix-form" id="toc-prophet-matrix-form" class="nav-link" data-scroll-target="#prophet-matrix-form">Prophet Matrix Form</a></li>
+  <li><a href="#log-posterior-and-gradient" id="toc-log-posterior-and-gradient" class="nav-link" data-scroll-target="#log-posterior-and-gradient">Log Posterior and Gradient</a></li>
+  <li><a href="#hmc-algorithm" id="toc-hmc-algorithm" class="nav-link" data-scroll-target="#hmc-algorithm">HMC Algorithm</a></li>
+  <li><a href="#prophet-by-hmc" id="toc-prophet-by-hmc" class="nav-link" data-scroll-target="#prophet-by-hmc">Prophet by HMC</a></li>
+  </ul></li>
+  <li><a href="#comparison-with-metas-prophet" id="toc-comparison-with-metas-prophet" class="nav-link" data-scroll-target="#comparison-with-metas-prophet">Comparison with Meta’s Prophet</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+<!-- source: https://github.com/gadenbuie/garrickadenbuie-com/blob/main/_partials/title-block-link-buttons/title-block.html -->
+<!-- 
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title"> 
+-->
+<!-- <header id="title-block-header" class="quarto-title-block default page-columns"> -->
+<!-- <div class="quarto-title page-columns page-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);"> -->
+
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>In this post, I implement the Prophet model from scratch using the Hamiltonian Monte Carlo (HMC) algorithm. As someone who loves connecting the dots, I find this exercise fascinating as it allows me to put two theoretical concepts to work in practice. The goal of this project is to estimate the Prophet model using an HMC algorithm built from scratch, and to compare the results with those from the actual Prophet package.</p>
+<p>This post builds on the trend, seasonality and holiday components, and the matrix form of the model, covered in <a href="../../blog/2026-11-26-meta-prophet/index.html">Meta Prophet from Scratch - Introduction</a>. If you are new to Prophet, start there.</p>
+<p>We start by deriving the gradient of the log posterior of the Prophet model since that is what the HMC sampler needs. We then fit the Prophet model with both HMC and the actual Prophet package. We finish the post with a comparison of the parameters estimated by the two methods.</p>
+</section>
+<section id="simplified-matrix-form-of-prophet" class="level2">
+<h2 class="anchored" data-anchor-id="simplified-matrix-form-of-prophet">Simplified Matrix Form of Prophet</h2>
+<p>Prophet decomposes a time series into trend, seasonality, and holiday effects:</p>
+<p><span class="math inline">\(y(t) = \mu(t) + \epsilon(t) = g(t) + s(t) + h(t) + \epsilon(t), \epsilon \sim \mathcal{N}(0, \sigma^2)\)</span></p>
+<p>In matrix form, the model is expressed as:</p>
+<p><span class="math display">\[
+\mathbf{y} = \underbrace{\overbrace{(k\mathbf{1} + \mathbf{A}\boldsymbol{\delta})\odot\mathbf{t} + (m\mathbf{1} + \mathbf{A}\boldsymbol{\gamma})}^{\mathbf{g}} + \overbrace{\mathbf{X}\boldsymbol{\beta}}^{\mathbf{s} + \mathbf{h}}}_{\boldsymbol{\mu}} + \boldsymbol{\epsilon}
+\]</span></p>
+<p>where</p>
+<ul>
+<li><span class="math inline">\(k\)</span> is the base growth rate, to be estimated;</li>
+<li><span class="math inline">\(m\)</span> is the offset, to be estimated;</li>
+<li><span class="math inline">\(\boldsymbol{\delta}\)</span> is the change in growth rate at each changepoint, to be estimated;</li>
+<li><span class="math inline">\(\boldsymbol{\beta}\)</span> holds the Fourier (seasonality) and holiday coefficients, to be estimated;</li>
+<li><span class="math inline">\(\sigma\)</span> is the noise standard deviation, to be estimated;</li>
+<li><span class="math inline">\(\mathbf{A}\)</span> holds the changepoint indicators, <span class="math inline">\(A_{ij} = \mathbf{1}(t_i \ge s_j)\)</span>, which are given;</li>
+<li><span class="math inline">\(\mathbf{X}\)</span> holds the Fourier columns (one sine and cosine pair per harmonic) and the holiday indicator columns, which are given;</li>
+<li><span class="math inline">\(\mathbf{s}\)</span> holds the changepoint times <span class="math inline">\(s_1, \dots, s_S\)</span>, which are given;</li>
+<li><span class="math inline">\(\boldsymbol{\gamma}\)</span> holds the offset corrections that keep the trend continuous, <span class="math inline">\(\gamma_j = -s_j\delta_j\)</span>, computed from <span class="math inline">\(\boldsymbol{\delta}\)</span>.</li>
+</ul>
+<p>For computational convenience in the HMC estimation, we need to simplify the trend component first by rearranging the terms.</p>
+<p>To understand the simplification, let’s look at the model in the regular (non-matrix) form. If we take advantage of the relationship between offset corrections and changepoint effects in the linear trend expression:</p>
+<p><span class="math inline">\(\gamma_j = -s_j\delta_j\)</span></p>
+<p>Swapping the term in, we get the trend expressed as:</p>
+<p><span class="math display">\[
+\begin{aligned}
+g(t_i) &amp;= \Big(k + \sum_j A_{ij}\delta_j\Big)t_i + \Big(m + \sum_j A_{ij}\gamma_j\Big) \\
+&amp;= k\,t_i + m + \sum_j A_{ij}\,\delta_j\,t_i - \sum_j A_{ij}\,s_j\,\delta_j \\
+&amp;= k\,t_i + m + \sum_j \underbrace{A_{ij}(t_i - s_j)}_{D_{ij}}\,\delta_j
+\end{aligned}
+\]</span></p>
+<p>where <span class="math inline">\(D_{ij} = A_{ij}(t_i - s_j)\)</span> is called the hinge function that captures the effect of changepoints on the trend.</p>
+<p>To understand the hinge term, recall that <span class="math inline">\(A\)</span>, with time points on rows and changepoints on columns, is the indicator matrix for changepoints. Each entry <span class="math inline">\(A_{ij}\)</span> indicates whether the time point <span class="math inline">\(t_i\)</span> is after the changepoint <span class="math inline">\(s_j\)</span>. Now if we expand <span class="math inline">\(A\)</span> by adding weights to the 1’s, we get the hinge matrix. For each time point <span class="math inline">\(t_i\)</span>, we get:</p>
+<p><span class="math display">\[
+\sum_j \underbrace{A_{ij}}_{\text{turn on changepoint}}\ \underbrace{(t_i - s_j)}_{\text{distance}}\ \underbrace{\delta_j}_{\text{changepoint effect}}
+\]</span></p>
+<p>That is, the hinge effectively sums the contributions of all changepoints that have occurred up to time <span class="math inline">\(t_i\)</span>, weighted by how far past each changepoint we are.</p>
+<p>Using an example with 4 time points <span class="math inline">\(t=(3,7,12,18)\)</span> and 3 changepoints <span class="math inline">\(s=(5,10,15)\)</span>, we can illustrate the structure of the hinge matrix <span class="math inline">\(\mathbf{D}\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{D} = \begin{pmatrix}
+0 &amp; 0 &amp; 0 \\
+7-5 &amp; 0 &amp; 0 \\
+12-5 &amp; 12-10 &amp; 0 \\
+18-5 &amp; 18-10 &amp; 18-15
+\end{pmatrix}
+\]</span></p>
+<p>Now the trend component in the matrix form of the model can be expressed as:</p>
+<p><span class="math display">\[
+k\,\mathbf{t} + m\,\mathbf{1} + \mathbf{D}\boldsymbol{\delta}
+\]</span></p>
+<p>Adding seasonality back in, the mean in matrix form can be expressed as:</p>
+<p><span class="math display">\[
+\boldsymbol{\mu} = k\,\mathbf{t} + m\,\mathbf{1} + \mathbf{D}\boldsymbol{\delta} + \mathbf{X}\boldsymbol{\beta}
+= \mathbf{W}\mathbf{w},
+\qquad
+\mathbf{W} = [\,\mathbf{t},\ \mathbf{1},\ \mathbf{D},\ \mathbf{X}\,],\quad
+\mathbf{w} = (k,\ m,\ \boldsymbol{\delta},\ \boldsymbol{\beta})
+\]</span></p>
+<p>where <span class="math inline">\(\mathbf{W}\)</span> is the design matrix that combines the time vector, intercept, changepoint effects, and seasonality/holiday effects, and <span class="math inline">\(\mathbf{w}\)</span> is the <strong>vector of parameters</strong> to be estimated. This linear representation allows us to apply standard linear regression techniques and Bayesian inference methods to estimate the parameters of the Prophet model.</p>
+<p>Now let’s see an example of <span class="math inline">\(\mathbf{W}\)</span> and <span class="math inline">\(\mathbf{w}\)</span>, using the same time points and changepoints as above, with <span class="math inline">\(k = 1\)</span>, <span class="math inline">\(m = 2\)</span>, <span class="math inline">\(\boldsymbol{\delta} = (0.5, -0.2, 0.3)\)</span> and <span class="math inline">\(\boldsymbol{\beta} = (0.2, 0.3, 1.0)\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{W} = [\,\mathbf{t},\ \mathbf{1},\ \mathbf{D},\ \mathbf{X}\,] =
+\left(\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\underbrace{\begin{matrix} 3 \\ 7 \\ 12 \\ 18 \end{matrix}}_{\mathbf{t}}
+\;\;
+\underbrace{\begin{matrix} 1 \\ 1 \\ 1 \\ 1 \end{matrix}}_{\mathbf{1}}
+\;
+\left|\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\;
+\underbrace{\begin{matrix} 0 &amp; 0 &amp; 0 \\ 2 &amp; 0 &amp; 0 \\ 7 &amp; 2 &amp; 0 \\ 13 &amp; 8 &amp; 3 \end{matrix}}_{\mathbf{D}}
+\;
+\left|\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\;
+\underbrace{\begin{matrix} 0.434 &amp; -0.901 &amp; 0 \\ 0.000 &amp; 1.000 &amp; 1 \\ -0.975 &amp; -0.223 &amp; 0 \\ -0.434 &amp; -0.901 &amp; 0 \end{matrix}}_{\mathbf{X}}
+\left.\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right),
+\qquad
+\mathbf{w} = \begin{pmatrix} 1 \\ 2 \\ \hline 0.5 \\ -0.2 \\ 0.3 \\ \hline 0.2 \\ 0.3 \\ 1.0 \end{pmatrix}
+\]</span></p>
+<p>where <span class="math inline">\(\mathbf{D}\)</span> holds the trend (changepoint) columns and <span class="math inline">\(\mathbf{X}\)</span> holds the seasonality and holiday columns.</p>
+<p>Now with the same four example time points (t=3,7,12,18), we can perform the regular matrix multiplication to get the mean vector <span class="math inline">\(\boldsymbol{\mu}\)</span>:</p>
+<div id="tbl-mu-rows" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-mu-rows-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Computing <span class="math inline">\(\boldsymbol{\mu} = \mathbf{W}\mathbf{w}\)</span> row by row
+</figcaption>
+<div aria-describedby="tbl-mu-rows-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><span class="math inline">\(t\)</span></th>
+<th>Trend: <span class="math inline">\(k t + m + \mathbf{D}_i\boldsymbol{\delta}\)</span></th>
+<th>Seasonality + holiday: <span class="math inline">\(\mathbf{X}_i\boldsymbol{\beta}\)</span></th>
+<th><span class="math inline">\(\mu_i\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>3</td>
+<td><span class="math inline">\(3 + 2 + 0 = 5.0\)</span></td>
+<td><span class="math inline">\(0.0868 - 0.2703 + 0 = -0.184\)</span></td>
+<td><span class="math inline">\(4.82\)</span></td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td><span class="math inline">\(7 + 2 + 2(0.5) = 10.0\)</span></td>
+<td><span class="math inline">\(0 + 0.3 + 1.0 = 1.300\)</span></td>
+<td><span class="math inline">\(11.30\)</span></td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td><span class="math inline">\(12 + 2 + 7(0.5) + 2(-0.2) = 17.1\)</span></td>
+<td><span class="math inline">\(-0.1950 - 0.0669 = -0.262\)</span></td>
+<td><span class="math inline">\(16.84\)</span></td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td><span class="math inline">\(18 + 2 + 13(0.5) + 8(-0.2) + 3(0.3) = 25.8\)</span></td>
+<td><span class="math inline">\(-0.0868 - 0.2703 = -0.357\)</span></td>
+<td><span class="math inline">\(25.44\)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The key benefit of this rearranged matrix form is that the whole Prophet mean can now be expressed as one matrix <span class="math inline">\(\mathbf{W}\)</span> multiplying one parameter vector <span class="math inline">\(\mathbf{w}\)</span>, which is the same form as the linear regression, <span class="math inline">\(\boldsymbol{\mu} = \mathbf{X}\boldsymbol{\beta}\)</span>, with a larger design matrix.</p>
+</section>
+<section id="log-posterior" class="level2">
+<h2 class="anchored" data-anchor-id="log-posterior">Log Posterior</h2>
+<p>The HMC algorithm requires the gradient of the log posterior. Here we walk through the process step by step, starting with the log posterior.</p>
+<p>The log posterior is the sum of the log likelihood and the log prior, up to a constant: <span class="math display">\[
+p(\theta \mid \mathbf{y}) = \frac{p(\mathbf{y} \mid \theta)\,p(\theta)}{p(\mathbf{y})}
+\quad\Longrightarrow\quad
+\log p(\theta \mid \mathbf{y}) = \log p(\mathbf{y} \mid \theta) + \log p(\theta) - \underbrace{\log p(\mathbf{y})}_{\text{constant}}
+\]</span></p>
+<p>Dropping the constant, we get:</p>
+<p><span class="math display">\[
+\log p(\theta \mid \mathbf{y}) = \underbrace{\log p(\mathbf{y} \mid \theta)}_{\text{log likelihood}} + \log p(k) + \log p(m) + \sum_j \log p(\delta_j) + \sum_j \log p(\beta_j) + \log p(\sigma)
+\]</span></p>
+<p>We now look at <strong>log likelihood</strong> and the <strong>log priors</strong> separately.</p>
+<section id="the-log-likelihood" class="level3">
+<h3 class="anchored" data-anchor-id="the-log-likelihood">The Log Likelihood</h3>
+<p>Prophet assumes a normal error, so the likelihood of each observation is normal around the mean:</p>
+<p><span class="math display">\[
+p(y_i \mid \theta) = \frac{1}{\sqrt{2\pi}\,\sigma}\exp\left(-\frac{(y_i - \mu_i)^2}{2\sigma^2}\right)
+\quad\Longrightarrow\quad
+\log p(y_i \mid \theta) = -\tfrac{1}{2}\log(2\pi) - \log\sigma - \frac{(y_i - \mu_i)^2}{2\sigma^2}
+\]</span></p>
+<p>The observations are independent given <span class="math inline">\(\theta\)</span>, so the log likelihood is the sum over all <span class="math inline">\(T\)</span> time points. Dropping the constant gives:</p>
+<p><span class="math display">\[
+\ell = -T\log\sigma - \frac{1}{2\sigma^2}\sum_{i=1}^T r_i^2 = -T\log\sigma - \frac{\mathbf{r}^T\mathbf{r}}{2\sigma^2}
+\]</span></p>
+<p>where <span class="math inline">\(\mathbf{r}\)</span> is the residual vector <span class="math inline">\(\mathbf{r} = \mathbf{y} - \mathbf{W}\mathbf{w}\)</span>.</p>
+</section>
+<section id="the-log-priors" class="level3">
+<h3 class="anchored" data-anchor-id="the-log-priors">The Log Priors</h3>
+<p>Now let’s look at priors. With Prophet, the priors of the parameters are chosen as follows:</p>
+<div id="tbl-log-priors" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-log-priors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: Log priors, one parameter at a time
+</figcaption>
+<div aria-describedby="tbl-log-priors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Role</th>
+<th>Prior</th>
+<th>Prior density</th>
+<th>Log prior (constants dropped)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(k\)</span></td>
+<td>Base growth rate</td>
+<td><span class="math inline">\(N(0, 5^2)\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sqrt{2\pi\cdot 25}}e^{-\frac{k^2}{50}}\)</span></td>
+<td><span class="math inline">\(-\dfrac{k^2}{50}\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(m\)</span></td>
+<td>Offset</td>
+<td><span class="math inline">\(N(0, 5^2)\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sqrt{2\pi\cdot 25}}e^{-\frac{m^2}{50}}\)</span></td>
+<td><span class="math inline">\(-\dfrac{m^2}{50}\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\delta_j\)</span></td>
+<td>Slope change at changepoint <span class="math inline">\(j\)</span></td>
+<td>Laplace<span class="math inline">\((0, \tau)\)</span></td>
+<td><span class="math inline">\(\frac{1}{2\tau}e^{-\frac{\lvert\delta_j\rvert}{\tau}}\)</span></td>
+<td><span class="math inline">\(-\dfrac{\lvert\delta_j\rvert}{\tau}\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(\beta_j\)</span></td>
+<td>Seasonality and holiday coefficient</td>
+<td><span class="math inline">\(N(0, \sigma_\beta^2)\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sqrt{2\pi\sigma_\beta^2}}e^{-\frac{\beta_j^2}{2\sigma_\beta^2}}\)</span></td>
+<td><span class="math inline">\(-\dfrac{\beta_j^2}{2\sigma_\beta^2}\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\sigma\)</span></td>
+<td>Noise standard deviation</td>
+<td>Half-normal<span class="math inline">\((0, 0.5)\)</span></td>
+<td><span class="math inline">\(\frac{2}{\sqrt{2\pi\cdot 0.25}}e^{-\frac{\sigma^2}{0.5}},\ \sigma&gt;0\)</span></td>
+<td><span class="math inline">\(-2\sigma^2\)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>Here <span class="math inline">\(\tau\)</span> is changepoint prior scale (default 0.05) and <span class="math inline">\(\sigma_\beta\)</span> is seasonality prior scale (default 10).</p>
+<p>Note that the prior on <span class="math inline">\(\delta_j\)</span> is Laplace, which penalizes <span class="math inline">\(|\delta|\)</span> (also known as the lasso penalty). It pushes most changepoints to essentially zero, so the trend bends only where the data insist on it.</p>
+</section>
+<section id="sampling-logsigma-instead-of-sigma" class="level3">
+<h3 class="anchored" data-anchor-id="sampling-logsigma-instead-of-sigma">Sampling <span class="math inline">\(\log\sigma\)</span> instead of <span class="math inline">\(\sigma\)</span></h3>
+<p>There’s one more step before we can sum up the log likelihood and log prior terms to get the log posterior. HMC needs every parameter to range <span class="math inline">\((-\infty, \infty)\)</span>, but <span class="math inline">\(\sigma\)</span> is strictly positive. Therefore, we need a change of variable ranging <span class="math inline">\((-\infty, \infty)\)</span>. If we take the log of <span class="math inline">\(\sigma\)</span>:</p>
+<p><span class="math inline">\(\eta = \log\sigma\)</span>,</p>
+<p>which means:</p>
+<p><span class="math inline">\(\sigma = e^{\eta}\)</span>.</p>
+<p>Since we are sampling from <span class="math inline">\(\eta\)</span>, we need to change the prior on <span class="math inline">\(\sigma\)</span> to a prior on <span class="math inline">\(\eta\)</span>. Per the change of variables formula, the density transforms as follows:</p>
+<p><span class="math display">\[
+p(\eta) = p(\sigma)\left|\frac{d\sigma}{d\eta}\right| = p(\sigma)\,e^{\eta}
+\]</span></p>
+<p>Taking log, we have: <span class="math display">\[
+\log p(\eta) = \log p(\sigma) + \eta
+\]</span></p>
+<p>Now we swap in the log prior for <span class="math inline">\(\sigma\)</span> from <a href="#tbl-log-priors" class="quarto-xref">Table&nbsp;2</a>: <span class="math display">\[
+\log p(\sigma) = -2\sigma^2 + \text{const}
+\]</span></p>
+<p>So the transformed log prior is: <span class="math display">\[
+\log p(\eta) = - 2e^{2\eta} + \eta
+\]</span></p>
+<p>Also, we need to replace <span class="math inline">\(\sigma\)</span> in the log likelihood:</p>
+<p><span class="math display">\[
+-T\eta - \frac{\mathbf{r}^T\mathbf{r}}{2e^{2\eta}}
+\]</span></p>
+</section>
+<section id="the-full-log-posterior" class="level3">
+<h3 class="anchored" data-anchor-id="the-full-log-posterior">The Full Log Posterior</h3>
+<p>Now we add up all the terms for the log posterior, which we denote <span class="math inline">\(J(\theta)\)</span>:</p>
+<p><span class="math display">\[
+J(\theta) = \log p(\theta \mid y) =
+\underbrace{-T\eta - \frac{\mathbf{r}^T\mathbf{r}}{2e^{2\eta}}}_{\text{likelihood}}
+\underbrace{-\frac{k^2}{50} - \frac{m^2}{50}}_{k,\ m }
+\underbrace{-\frac{1}{\tau}\sum_j|\delta_j|}_{\boldsymbol{\delta}}
+\underbrace{-\frac{\boldsymbol{\beta}^T\boldsymbol{\beta}}{2\sigma_\beta^2}}_{\boldsymbol{\beta}}
+\underbrace{-2e^{2\eta}+\ \eta}_{\sigma}
+\]</span></p>
+</section>
+</section>
+<section id="gradient-of-the-log-posterior" class="level2">
+<h2 class="anchored" data-anchor-id="gradient-of-the-log-posterior">Gradient of the Log Posterior</h2>
+<p>With the log posterior ready, we now proceed to compute its gradient with respect to the parameters <span class="math inline">\(\theta = (k,m,\delta,\beta,\eta)\)</span>. The gradient of the log posterior is calculated as the sum of the gradient of the log likelihood and the gradient of the log priors:</p>
+<p><span class="math display">\[
+\nabla_\theta \log p(\theta \mid y) = \nabla_\theta \log p(y \mid \theta) + \nabla_\theta \log p(\theta)
+\]</span></p>
+<section id="gradient-of-the-log-priors" class="level3">
+<h3 class="anchored" data-anchor-id="gradient-of-the-log-priors">Gradient of the Log Priors</h3>
+<p>The gradients of the log priors are straightforward:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th>Log prior</th>
+<th>Prior gradient</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(k\)</span></td>
+<td><span class="math inline">\(-k^2/50\)</span></td>
+<td><span class="math inline">\(-k/25\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(m\)</span></td>
+<td><span class="math inline">\(-m^2/50\)</span></td>
+<td><span class="math inline">\(-m/25\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\delta_j\)</span></td>
+<td><span class="math inline">\(-\lvert\delta_j\rvert/\tau\)</span></td>
+<td><span class="math inline">\(-\operatorname{sign}(\delta_j)/\tau\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(\beta_j\)</span></td>
+<td><span class="math inline">\(-\beta_j^2/(2\sigma_\beta^2)\)</span></td>
+<td><span class="math inline">\(-\beta_j/\sigma_\beta^2\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\eta\)</span></td>
+<td><span class="math inline">\(-2e^{2\eta} + \eta\)</span></td>
+<td><span class="math inline">\(-4e^{2\eta} + 1\)</span></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="gradient-of-the-log-likelihood" class="level3">
+<h3 class="anchored" data-anchor-id="gradient-of-the-log-likelihood">Gradient of the Log Likelihood</h3>
+<p>The gradient of the log likelihood with respect to <span class="math inline">\(\theta_j\)</span> is computed using the chain rule:</p>
+<p><span class="math display">\[
+\frac{\partial \ell}{\partial \theta_j} = \sum_{i=1}^{T} \frac{\partial \ell}{\partial \mu_i}\,\frac{\partial \mu_i}{\partial \theta_j}
+\]</span></p>
+<p>with the first term as:</p>
+<p><span class="math inline">\(\frac{\partial \ell}{\partial \mu_i} = \frac{r_i}{\sigma^2}\)</span></p>
+<p>The second term, <span class="math inline">\(\frac{\partial \mu_i}{\partial \theta_j}\)</span>, is the derivative of the mean function with respect to the parameter <span class="math inline">\(\theta_j\)</span>. Since the mean function is linear in the parameters:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Parameter</th>
+<th><span class="math inline">\(\partial\ell / \partial\mu_i\)</span></th>
+<th><span class="math inline">\(\partial\mu_i / \partial\theta_j\)</span></th>
+<th>Likelihood gradient</th>
+<th>Matrix form</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(k\)</span></td>
+<td><span class="math inline">\(r_i/\sigma^2\)</span></td>
+<td><span class="math inline">\(t_i\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\sum_i r_i\,t_i\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\,\mathbf{t}^T\mathbf{r}\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(m\)</span></td>
+<td><span class="math inline">\(r_i/\sigma^2\)</span></td>
+<td><span class="math inline">\(1\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\sum_i r_i\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\,\mathbf{1}^T\mathbf{r}\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\delta_j\)</span></td>
+<td><span class="math inline">\(r_i/\sigma^2\)</span></td>
+<td><span class="math inline">\(D_{ij} = A_{ij}(t_i - s_j)\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\sum_i r_i\,A_{ij}(t_i - s_j)\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\,\mathbf{D}^T\mathbf{r}\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(\beta_j\)</span></td>
+<td><span class="math inline">\(r_i/\sigma^2\)</span></td>
+<td><span class="math inline">\(X_{ij}\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\sum_i r_i\,X_{ij}\)</span></td>
+<td><span class="math inline">\(\frac{1}{\sigma^2}\,\mathbf{X}^T\mathbf{r}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Note that each sum of the table above is a dot product of a column of <span class="math inline">\(\mathbf{W}\)</span> with the residual vector <span class="math inline">\(\mathbf{r}\)</span>.</p>
+</section>
+<section id="the-full-gradient" class="level3">
+<h3 class="anchored" data-anchor-id="the-full-gradient">The Full Gradient</h3>
+<p>Stacking the four gradients together gives a single expression for the whole likelihood gradient:</p>
+<p><span class="math display">\[
+\nabla_{\mathbf{w}}\ell = \frac{1}{\sigma^2}\mathbf{W}^T\mathbf{r}
+\]</span></p>
+<p>Combining the likelihood gradient with the prior gradients gives <span class="math inline">\(\nabla J\)</span>, the gradient of the log posterior <span class="math inline">\(J(\theta)\)</span>. It has two blocks. The first, <span class="math inline">\(\nabla_{\mathbf{w}} J\)</span>, is the likelihood gradient plus the prior gradients for <span class="math inline">\(k\)</span>, <span class="math inline">\(m\)</span>, <span class="math inline">\(\boldsymbol{\delta}\)</span> and <span class="math inline">\(\boldsymbol{\beta}\)</span>. The second, <span class="math inline">\(\partial J / \partial \eta\)</span>, is the derivative of the likelihood with respect to <span class="math inline">\(\eta\)</span>, <span class="math inline">\(-T + \mathbf{r}^T\mathbf{r}/e^{2\eta}\)</span>, plus the prior gradient <span class="math inline">\(-4e^{2\eta} + 1\)</span>:</p>
+<p><span id="eq-grad-J"><span class="math display">\[
+\nabla J =
+\begin{pmatrix}
+\nabla_{\mathbf{w}} J \\[4pt] \partial J / \partial \eta
+\end{pmatrix}
+=
+\begin{pmatrix}
+\dfrac{1}{e^{2\eta}}\,\mathbf{W}^T\mathbf{r}
+\;-\;
+\begin{pmatrix} k/25 \\ m/25 \\ \operatorname{sign}(\boldsymbol{\delta})/\tau \\ \boldsymbol{\beta}/\sigma_\beta^2 \end{pmatrix}
+\\[22pt]
+-T + \dfrac{\mathbf{r}^T\mathbf{r}}{e^{2\eta}} - 4e^{2\eta} + 1
+\end{pmatrix}
+\tag{1}\]</span></span></p>
+<p>where <span class="math inline">\(\mathbf{r} = \mathbf{y} - \mathbf{W}\mathbf{w}\)</span>.</p>
+</section>
+</section>
+<section id="code-implementation" class="level2">
+<h2 class="anchored" data-anchor-id="code-implementation">Code Implementation</h2>
+<p>The rest of this walkthrough turns each step above into code. We simulate data with a known answer, build <span class="math inline">\(\mathbf{W}\)</span>, code the log posterior and its gradient, sample with HMC, and finally compare the result with Meta’s <code>prophet</code> package.</p>
+<section id="data-simulation" class="level3">
+<h3 class="anchored" data-anchor-id="data-simulation">Data Simulation</h3>
+<p>We simulate two years of daily data with a known answer: a trend that bends at days 250 and 500, a weekly pattern, a holiday effect of <span class="math inline">\(+15\)</span> on 2024-01-01 and 2024-12-31 (days 0 and 365), and normal noise with standard deviation 2. Then we rescale the data the way Prophet does: time to <span class="math inline">\([0, 1]\)</span>, and <span class="math inline">\(y\)</span> divided by its largest absolute value, which we keep as <code>y_scale</code> to convert estimates back to the original units later. The <code>sim</code> table holds the raw series in the same shape as a typical sales dataset.</p>
+<div id="tbl-sim-head" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-sim-head-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: First five rows of the simulated data (<code>sim.head()</code>)
+</figcaption>
+<div aria-describedby="tbl-sim-head-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Date</th>
+<th style="text-align: right;">y</th>
+<th style="text-align: right;">DayOfWeek</th>
+<th style="text-align: right;">Holiday</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2024-01-01</td>
+<td style="text-align: right;">62.07</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td>2024-01-02</td>
+<td style="text-align: right;">43.68</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td>2024-01-03</td>
+<td style="text-align: right;">49.82</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td>2024-01-04</td>
+<td style="text-align: right;">54.18</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td>2024-01-05</td>
+<td style="text-align: right;">50.87</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<div id="e0638f8a" class="cell" data-execution_count="1">
+<details class="code-fold">
+<summary>Show code: data simulation</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">42</span>)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>n_days <span class="op">=</span> <span class="dv">2</span> <span class="op">*</span> <span class="dv">365</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>ds <span class="op">=</span> pd.date_range(<span class="st">"2024-01-01"</span>, periods<span class="op">=</span>n_days, freq<span class="op">=</span><span class="st">"D"</span>)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>day <span class="op">=</span> np.arange(n_days)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Prophet's clock for seasonality</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>t_epoch <span class="op">=</span> (ds <span class="op">-</span> pd.Timestamp(<span class="st">"1970-01-01"</span>)).days.to_numpy().astype(<span class="bu">float</span>)  </span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>true_trend <span class="op">=</span> <span class="dv">50</span> <span class="op">+</span> <span class="fl">0.10</span> <span class="op">*</span> day <span class="op">+</span> <span class="fl">0.08</span> <span class="op">*</span> np.maximum(day <span class="op">-</span> <span class="dv">250</span>, <span class="dv">0</span>) <span class="op">-</span> <span class="fl">0.15</span> <span class="op">*</span> np.maximum(day <span class="op">-</span> <span class="dv">500</span>, <span class="dv">0</span>)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>weekly <span class="op">=</span> <span class="dv">4</span> <span class="op">*</span> np.sin(<span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> t_epoch <span class="op">/</span> <span class="dv">7</span>) <span class="op">+</span> <span class="dv">2</span> <span class="op">*</span> np.cos(<span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> t_epoch <span class="op">/</span> <span class="dv">7</span>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>holiday_days <span class="op">=</span> np.array([<span class="dv">0</span>, <span class="dv">365</span>])                       <span class="co"># 2024-01-01 and 2024-12-31 (2024 is a leap year)</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>holiday <span class="op">=</span> np.where(np.isin(day, holiday_days), <span class="fl">15.0</span>, <span class="fl">0.0</span>)</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>y_raw <span class="op">=</span> true_trend <span class="op">+</span> weekly <span class="op">+</span> holiday <span class="op">+</span> rng.normal(<span class="dv">0</span>, <span class="fl">2.0</span>, n_days)</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co"># Prophet-style scaling: t to [0, 1], y divided by max|y|</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> (day <span class="op">-</span> day.<span class="bu">min</span>()) <span class="op">/</span> (day.<span class="bu">max</span>() <span class="op">-</span> day.<span class="bu">min</span>())</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>y_scale <span class="op">=</span> np.<span class="bu">abs</span>(y_raw).<span class="bu">max</span>()</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> y_raw <span class="op">/</span> y_scale</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>T <span class="op">=</span> <span class="bu">len</span>(y)</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co"># Putting everything in a dataframe</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>sim <span class="op">=</span> pd.DataFrame({</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="st">"y"</span>: y_raw,                                         <span class="co"># like Sales</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="st">"DayOfWeek"</span>: ds.dayofweek <span class="op">+</span> <span class="dv">1</span>,                      <span class="co"># 1 = Monday ... 7 = Sunday</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Holiday"</span>: np.isin(day, holiday_days).astype(<span class="bu">int</span>),  <span class="co"># 1 on the holiday dates, like StateHoliday</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>}, index<span class="op">=</span>pd.Index(ds, name<span class="op">=</span><span class="st">"Date"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="prophet-matrix-form" class="level3">
+<h3 class="anchored" data-anchor-id="prophet-matrix-form">Prophet Matrix Form</h3>
+<p>Next we build the three blocks of <span class="math inline">\(\mathbf{W}\)</span> from the matrix form above.</p>
+<p><strong>Changepoints.</strong> Following Prophet’s default, we place 25 changepoints evenly over the first 80% of the data, on actual data points. <code>[1:]</code> drops the first point: a changepoint at <span class="math inline">\(t = 0\)</span> would make its hinge column identical to <span class="math inline">\(\mathbf{t}\)</span>. <span class="math inline">\(\mathbf{A}\)</span> marks which changepoints have passed at each time point, and <span class="math inline">\(\mathbf{D}\)</span> turns those indicators into hinges, <span class="math inline">\(D_{ij} = A_{ij}(t_i - s_j)\)</span>.</p>
+<div id="736e9578" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Changepoints: A (indicators) and D (hinges)</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Copies Prophet's default rule: 25 changepoints, spread evenly over the first 80% of the data, </span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># placed on actual data points.</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>n_changepoints <span class="op">=</span> <span class="dv">25</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>hist_size <span class="op">=</span> <span class="bu">int</span>(np.floor(<span class="fl">0.8</span> <span class="op">*</span> T))</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>cp_index <span class="op">=</span> np.linspace(<span class="dv">0</span>,hist_size<span class="op">-</span><span class="dv">1</span>,n_changepoints<span class="op">+</span><span class="dv">1</span>).<span class="bu">round</span>().astype(<span class="bu">int</span>)[<span class="dv">1</span>:]</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> t[cp_index]</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>A <span class="op">=</span> (t[:,<span class="va">None</span>] <span class="op">&gt;=</span> s[<span class="va">None</span>,:]).astype(<span class="bu">float</span>)  <span class="co"># indicator matrix</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">NumPy follows a rule called broadcasting. When two arrays have different shapes, </span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">it lines the shapes up and stretches any axis of length 1 to match the other array. </span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">Then it does the comparison cell by cell.</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">so if t[:,None] is shape 4x1 and s[None,:] is shape 1x3, </span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">A will be shape 4x3, with each row of t compared to each column of s.</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">"""</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>D <span class="op">=</span> A<span class="op">*</span>(t[:,<span class="va">None</span>] <span class="op">-</span> s[<span class="va">None</span>,:])  <span class="co"># hinge matrix</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Seasonality and holidays.</strong> <code>fourier()</code> builds a sine and a cosine column for each harmonic <span class="math inline">\(n = 1, \dots, N\)</span> of a period <span class="math inline">\(P\)</span>. We use weekly seasonality (<span class="math inline">\(P = 7\)</span>) with <span class="math inline">\(N = 2\)</span>, plus one indicator column for the holiday.</p>
+<div id="510c0eb5" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Seasonality and Holidays: X</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fourier(t, period, order):</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    cols <span class="op">=</span> []</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> n <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, order<span class="op">+</span><span class="dv">1</span>):</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        w <span class="op">=</span> <span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> n <span class="op">*</span> t <span class="op">/</span> period</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>        cols <span class="op">+=</span> [np.sin(w), np.cos(w)]</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.column_stack(cols)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>X <span class="op">=</span> np.column_stack([</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    fourier(t_epoch, period<span class="op">=</span><span class="dv">7</span>, order<span class="op">=</span><span class="dv">2</span>),</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    np.isin(day, holiday_days).astype(<span class="bu">float</span>)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    ])  <span class="co"># weekly seasonality and the holiday indicator</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>Full design matrix.</strong> Stacking the columns side by side gives <span class="math inline">\(\mathbf{W} = [\mathbf{t}, \mathbf{1}, \mathbf{D}, \mathbf{X}]\)</span>. The parameter vector <span class="math inline">\(\theta\)</span> is <span class="math inline">\(\mathbf{w}\)</span> plus <span class="math inline">\(\eta = \log\sigma\)</span>, so it has one more entry than <span class="math inline">\(\mathbf{W}\)</span> has columns.</p>
+<div id="b1c28b64" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Full Design Matrix</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>W <span class="op">=</span> np.column_stack([t,np.ones(T),D,X])  <span class="co"># trend, intercept, changepoints, seasonality</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>n_params <span class="op">=</span> W.shape[<span class="dv">1</span>] <span class="op">+</span> <span class="dv">1</span>                            <span class="co"># w plus eta</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"W is </span><span class="sc">{</span>W<span class="sc">.</span>shape[<span class="dv">0</span>]<span class="sc">}</span><span class="ss"> x </span><span class="sc">{</span>W<span class="sc">.</span>shape[<span class="dv">1</span>]<span class="sc">}</span><span class="ss">; total parameters: </span><span class="sc">{</span>n_params<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="log-posterior-and-gradient" class="level3">
+<h3 class="anchored" data-anchor-id="log-posterior-and-gradient">Log Posterior and Gradient</h3>
+<p>These two functions are the full log posterior and its gradient, <span class="math inline">\(\nabla J\)</span> (<a href="#eq-grad-J" class="quarto-xref">Equation&nbsp;1</a>), from the sections above, line by line. <code>idx_delta</code> and <code>idx_beta</code> mark where the <span class="math inline">\(\boldsymbol{\delta}\)</span>’s and <span class="math inline">\(\boldsymbol{\beta}\)</span>’s sit inside <span class="math inline">\(\theta = (k, m, \boldsymbol{\delta}, \boldsymbol{\beta}, \eta)\)</span>.</p>
+<div id="91c50c7b" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>tau <span class="op">=</span> <span class="fl">0.05</span>  <span class="co"># changepoint prior scale</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>sigma_beta <span class="op">=</span> <span class="fl">10.0</span> <span class="co"># seasonality prior scale</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>n_delta, n_beta <span class="op">=</span> D.shape[<span class="dv">1</span>], X.shape[<span class="dv">1</span>]</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>idx_delta <span class="op">=</span> <span class="bu">slice</span>(<span class="dv">2</span>, <span class="dv">2</span><span class="op">+</span>n_delta)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>idx_beta <span class="op">=</span> <span class="bu">slice</span>(<span class="dv">2</span> <span class="op">+</span> n_delta, <span class="dv">2</span> <span class="op">+</span> n_delta <span class="op">+</span> n_beta)</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_posterior(theta,W):</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    w, eta <span class="op">=</span> theta[:<span class="op">-</span><span class="dv">1</span>], theta[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    k, m <span class="op">=</span> w[<span class="dv">0</span>], w[<span class="dv">1</span>]</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    delta, beta <span class="op">=</span> w[idx_delta], w[idx_beta]</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    r <span class="op">=</span> y <span class="op">-</span> W <span class="op">@</span> w</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    sigma2 <span class="op">=</span> np.exp(<span class="dv">2</span> <span class="op">*</span> eta)</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>    loglik <span class="op">=</span> <span class="op">-</span>T<span class="op">*</span>eta <span class="op">-</span> (r.T <span class="op">@</span> r) <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> sigma2)</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    logprior <span class="op">=</span> (<span class="op">-</span> k<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> <span class="dv">50</span> <span class="op">-</span> m<span class="op">**</span><span class="dv">2</span> <span class="op">/</span> <span class="dv">50</span>             <span class="co"># k, m ~ N(0, 5^2)</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>                <span class="op">-</span> np.<span class="bu">abs</span>(delta).<span class="bu">sum</span>() <span class="op">/</span> tau         <span class="co"># delta ~ Laplace(0, tau)</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>                <span class="op">-</span> beta <span class="op">@</span> beta <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> sigma_beta<span class="op">**</span><span class="dv">2</span>) <span class="co"># beta ~ N(0, sigma_beta^2)</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>                <span class="op">-</span> <span class="dv">2</span> <span class="op">*</span> sigma2                        <span class="co"># sigma ~ Half-normal(0, 0.5)</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>                <span class="op">+</span>eta)                               <span class="co"># Jacobian for eta = log(sigma)          </span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>                        </span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> loglik <span class="op">+</span> logprior</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> gradient(theta,W):</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>    w, eta <span class="op">=</span> theta[:<span class="op">-</span><span class="dv">1</span>], theta[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>    r <span class="op">=</span> y <span class="op">-</span> W <span class="op">@</span> w</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>    sigma2 <span class="op">=</span> np.exp(<span class="dv">2</span> <span class="op">*</span> eta)</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>    grad_w <span class="op">=</span> W.T <span class="op">@</span> r <span class="op">/</span> sigma2                       <span class="co"># likelihood part: W^T r / sigma^2</span></span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    grad_w[<span class="dv">0</span>] <span class="op">-=</span> w[<span class="dv">0</span>] <span class="op">/</span> <span class="dv">25</span>                          <span class="co"># prior part: k</span></span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>    grad_w[<span class="dv">1</span>] <span class="op">-=</span> w[<span class="dv">1</span>] <span class="op">/</span> <span class="dv">25</span>                          <span class="co"># prior part: m</span></span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>    grad_w[idx_delta] <span class="op">-=</span> np.sign(w[idx_delta]) <span class="op">/</span> tau</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>    grad_w[idx_beta] <span class="op">-=</span> w[idx_beta] <span class="op">/</span> sigma_beta<span class="op">**</span><span class="dv">2</span></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>    grad_eta <span class="op">=</span> <span class="op">-</span>T <span class="op">+</span> (r.T <span class="op">@</span> r) <span class="op">/</span> sigma2 <span class="op">-</span> <span class="dv">4</span> <span class="op">*</span> sigma2 <span class="op">+</span> <span class="dv">1</span></span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.append(grad_w, grad_eta)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="hmc-algorithm" class="level3">
+<h3 class="anchored" data-anchor-id="hmc-algorithm">HMC Algorithm</h3>
+<p>With the gradient and log posterior functions ready, we can plug them into the HMC algorithm.</p>
+<div id="fig-hmc-algorithm" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-hmc-algorithm-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="hmc_algorithm.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Figure&nbsp;1: The HMC algorithm, reproduced from Thomas and Tu (2020), Algorithm 2. Leapfrog is one leapfrog step. HMCSampler below implements this algorithm, and adds a warm-up phase that estimates \mathbf{M}."><img src="hmc_algorithm.png" class="img-fluid figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-hmc-algorithm-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: The HMC algorithm, reproduced from Thomas and Tu (2020), Algorithm 2. <code>Leapfrog</code> is one leapfrog step. <code>HMCSampler</code> below implements this algorithm, and adds a warm-up phase that estimates <span class="math inline">\(\mathbf{M}\)</span>.
+</figcaption>
+</figure>
+</div>
+<p>The HMC algorithm is created as a class <code>HMCSampler</code>. It keeps everything the sampler needs in one place: <span class="math inline">\(\mathbf{W}\)</span>, the log posterior and gradient functions, the step size <span class="math inline">\(\varepsilon\)</span>, the number of leapfrog steps <span class="math inline">\(L\)</span>, and the mass matrix <span class="math inline">\(\mathbf{M}\)</span>. The snippets below show one method at a time, and the full class is collapsed at the end of this section.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> HMCSampler:</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, W, log_posterior_function, grad_function, n_params, step_size, L, rng):</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.W <span class="op">=</span> W</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.log_post <span class="op">=</span> log_posterior_function          <span class="co"># function: (theta, W) -&gt; log posterior</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.grad <span class="op">=</span> grad_function                       <span class="co"># function: (theta, W) -&gt; gradient</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.step_size <span class="op">=</span> step_size                      <span class="co"># Leapfrog step size</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.L <span class="op">=</span> L                                      <span class="co"># Leapfrog steps</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.rng <span class="op">=</span> rng</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.set_mass_matrix(np.eye(n_params))          <span class="co"># start with M = I</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong><code>set_mass_matrix()</code></strong> stores <span class="math inline">\(\mathbf{M}\)</span>, together with <span class="math inline">\(\mathbf{M}^{-1}\)</span> and its Cholesky factor, which every step needs.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> set_mass_matrix(<span class="va">self</span>, M):</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Store M, and the inverse and Cholesky factor that every step needs."""</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M <span class="op">=</span> M</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M_inv <span class="op">=</span> np.linalg.inv(M)</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M_chol <span class="op">=</span> np.linalg.cholesky(M)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong><code>leapfrog_step()</code></strong> and <strong><code>leapfrogs()</code></strong> are one leapfrog step (half momentum, full position, half momentum), and <span class="math inline">\(L\)</span> of them in a row. They are the <code>Leapfrog</code> function and the inner loop of <a href="#fig-hmc-algorithm" class="quarto-xref">Figure&nbsp;1</a>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> leapfrog_step(<span class="va">self</span>, position, momentum):</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""One leapfrog step: half momentum, full position, half momentum."""</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>        momentum1 <span class="op">=</span> momentum <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">self</span>.step_size <span class="op">*</span> <span class="va">self</span>.grad(position, <span class="va">self</span>.W)</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        position1 <span class="op">=</span> position <span class="op">+</span> <span class="va">self</span>.step_size <span class="op">*</span> (<span class="va">self</span>.M_inv <span class="op">@</span> momentum1)</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>        momentum2 <span class="op">=</span> momentum1 <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">self</span>.step_size <span class="op">*</span> <span class="va">self</span>.grad(position1, <span class="va">self</span>.W)</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> position1, momentum2</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> leapfrogs(<span class="va">self</span>, position, momentum):</span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""L leapfrog steps in a row."""</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(<span class="va">self</span>.L):</span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>            position, momentum <span class="op">=</span> <span class="va">self</span>.leapfrog_step(position, momentum)</span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> position, momentum</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong><code>step()</code></strong> is one HMC iteration. It draws a momentum <span class="math inline">\(\mathbf{p} \sim N(\mathbf{0}, \mathbf{M})\)</span>, runs the leapfrog steps, then accepts or rejects the proposal. Comparing <code>log_alpha</code> with the log of a uniform draw accepts with probability <span class="math inline">\(\min(1, \alpha)\)</span>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> step(<span class="va">self</span>, theta, lp):</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""One HMC iteration: draw momentum, run leapfrog, accept or reject."""</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>        p <span class="op">=</span> <span class="va">self</span>.M_chol <span class="op">@</span> <span class="va">self</span>.rng.standard_normal(<span class="bu">len</span>(theta))          <span class="co"># p ~ N(0, M)</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>        proposal, p_new <span class="op">=</span> <span class="va">self</span>.leapfrogs(theta, p)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>        lp_new <span class="op">=</span> <span class="va">self</span>.log_post(proposal, <span class="va">self</span>.W)</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>        log_alpha <span class="op">=</span> (lp_new <span class="op">-</span> <span class="fl">0.5</span><span class="op">*</span>p_new <span class="op">@</span> <span class="va">self</span>.M_inv <span class="op">@</span> p_new) <span class="op">-</span> (lp <span class="op">-</span> <span class="fl">0.5</span><span class="op">*</span>p <span class="op">@</span> <span class="va">self</span>.M_inv <span class="op">@</span> p)</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> np.log(<span class="va">self</span>.rng.uniform()) <span class="op">&lt;</span> log_alpha:</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> proposal, lp_new, <span class="va">True</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> theta, lp, <span class="va">False</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong><code>warmup()</code></strong> starts from <span class="math inline">\(\mathbf{M} = \mathbf{I}\)</span> and runs a few rounds. At each round samples of the parameters are drawn and their covariance is calculated. The new covariance is closer to the actual posterior covariance. After a few rounds <span class="math inline">\(\mathbf{M}\)</span> roughly matches the posterior, every direction has roughly the same scale, and <code>warmup()</code> switches to a much larger step.</p>
+<p>Stan, which Prophet uses for sampling, automates this: its warm-up tunes the step size on every iteration to keep the average acceptance probability near 0.8, and restarts that tuning each time it updates <span class="math inline">\(\mathbf{M}\)</span>, while NUTS chooses the number of leapfrog steps on each iteration instead of using a fixed <span class="math inline">\(L\)</span>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> warmup(<span class="va">self</span>, theta, n_rounds<span class="op">=</span><span class="dv">3</span>, n_per_round<span class="op">=</span><span class="dv">200</span>):</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Re-estimate M from each round's draws. Returns the last position."""</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>        lp <span class="op">=</span> <span class="va">self</span>.log_post(theta, <span class="va">self</span>.W)</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>        n <span class="op">=</span> <span class="bu">len</span>(theta)</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n_rounds):</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>            draws <span class="op">=</span> []</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n_per_round):</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>                theta, lp, _ <span class="op">=</span> <span class="va">self</span>.step(theta, lp)</span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>                draws.append(theta)</span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>            S <span class="op">=</span> <span class="bu">len</span>(draws)</span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>            w <span class="op">=</span> S <span class="op">/</span> (S <span class="op">+</span> <span class="dv">5</span>)  <span class="co"># same shrinkage weight as Stan's warm-up</span></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>            Sigma_hat <span class="op">=</span> w <span class="op">*</span> np.cov(np.array(draws), rowvar<span class="op">=</span><span class="va">False</span>) <span class="op">+</span> <span class="fl">1e-3</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> w) <span class="op">*</span> np.eye(n)</span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.set_mass_matrix(np.linalg.inv(Sigma_hat))</span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.step_size <span class="op">=</span> <span class="fl">0.1</span>  <span class="co"># M now roughly matches the posterior: use a larger step</span></span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> theta</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong><code>hmc()</code></strong> samples with <span class="math inline">\(\mathbf{M}\)</span> and <span class="math inline">\(\varepsilon\)</span> held fixed, and returns the draws and the acceptance rate.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> hmc(<span class="va">self</span>, theta, n_iter):</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Sample with M and the step size held fixed. </span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="co">        Returns the draws and the acceptance rate."""</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>        lp <span class="op">=</span> <span class="va">self</span>.log_post(theta, <span class="va">self</span>.W)</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>        draws <span class="op">=</span> np.empty((n_iter, <span class="bu">len</span>(theta)))</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>        n_accept <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> it <span class="kw">in</span> <span class="bu">range</span>(n_iter):</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>            theta, lp, accepted <span class="op">=</span> <span class="va">self</span>.step(theta, lp)</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>            draws[it] <span class="op">=</span> theta</span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>            n_accept <span class="op">+=</span> accepted</span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> draws, n_accept <span class="op">/</span> n_iter</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div id="2bb9c09f" class="cell" data-execution_count="6">
+<details class="code-fold">
+<summary>Show code: full HMCSampler class</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> HMCSampler:</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, W, log_posterior_function, grad_function, n_params, step_size, L, rng):</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.W <span class="op">=</span> W</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.log_post <span class="op">=</span> log_posterior_function          <span class="co"># function: (theta, W) -&gt; log posterior</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.grad <span class="op">=</span> grad_function                       <span class="co"># function: (theta, W) -&gt; gradient</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.step_size <span class="op">=</span> step_size                      <span class="co"># Leapfrog step size</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.L <span class="op">=</span> L                                      <span class="co"># Leapfrog steps</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.rng <span class="op">=</span> rng</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.set_mass_matrix(np.eye(n_params))          <span class="co"># start with M = I</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> set_mass_matrix(<span class="va">self</span>, M):</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Store M, and the inverse and Cholesky factor that every step needs."""</span></span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M <span class="op">=</span> M</span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M_inv <span class="op">=</span> np.linalg.inv(M)</span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.M_chol <span class="op">=</span> np.linalg.cholesky(M)</span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> leapfrog_step(<span class="va">self</span>, position, momentum):</span>
+<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""One leapfrog step: half momentum, full position, half momentum."""</span></span>
+<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a>        momentum1 <span class="op">=</span> momentum <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">self</span>.step_size <span class="op">*</span> <span class="va">self</span>.grad(position, <span class="va">self</span>.W)</span>
+<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a>        position1 <span class="op">=</span> position <span class="op">+</span> <span class="va">self</span>.step_size <span class="op">*</span> (<span class="va">self</span>.M_inv <span class="op">@</span> momentum1)</span>
+<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a>        momentum2 <span class="op">=</span> momentum1 <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">self</span>.step_size <span class="op">*</span> <span class="va">self</span>.grad(position1, <span class="va">self</span>.W)</span>
+<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> position1, momentum2</span>
+<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> leapfrogs(<span class="va">self</span>, position, momentum):</span>
+<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""L leapfrog steps in a row."""</span></span>
+<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(<span class="va">self</span>.L):</span>
+<span id="cb12-27"><a href="#cb12-27" aria-hidden="true" tabindex="-1"></a>            position, momentum <span class="op">=</span> <span class="va">self</span>.leapfrog_step(position, momentum)</span>
+<span id="cb12-28"><a href="#cb12-28" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> position, momentum</span>
+<span id="cb12-29"><a href="#cb12-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-30"><a href="#cb12-30" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> step(<span class="va">self</span>, theta, lp):</span>
+<span id="cb12-31"><a href="#cb12-31" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""One HMC iteration: draw momentum, run leapfrog, accept or reject."""</span></span>
+<span id="cb12-32"><a href="#cb12-32" aria-hidden="true" tabindex="-1"></a>        p <span class="op">=</span> <span class="va">self</span>.M_chol <span class="op">@</span> <span class="va">self</span>.rng.standard_normal(<span class="bu">len</span>(theta))          <span class="co"># p ~ N(0, M)</span></span>
+<span id="cb12-33"><a href="#cb12-33" aria-hidden="true" tabindex="-1"></a>        proposal, p_new <span class="op">=</span> <span class="va">self</span>.leapfrogs(theta, p)</span>
+<span id="cb12-34"><a href="#cb12-34" aria-hidden="true" tabindex="-1"></a>        lp_new <span class="op">=</span> <span class="va">self</span>.log_post(proposal, <span class="va">self</span>.W)</span>
+<span id="cb12-35"><a href="#cb12-35" aria-hidden="true" tabindex="-1"></a>        log_alpha <span class="op">=</span> (lp_new <span class="op">-</span> <span class="fl">0.5</span><span class="op">*</span>p_new <span class="op">@</span> <span class="va">self</span>.M_inv <span class="op">@</span> p_new) <span class="op">-</span> (lp <span class="op">-</span> <span class="fl">0.5</span><span class="op">*</span>p <span class="op">@</span> <span class="va">self</span>.M_inv <span class="op">@</span> p)</span>
+<span id="cb12-36"><a href="#cb12-36" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> np.log(<span class="va">self</span>.rng.uniform()) <span class="op">&lt;</span> log_alpha:</span>
+<span id="cb12-37"><a href="#cb12-37" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> proposal, lp_new, <span class="va">True</span></span>
+<span id="cb12-38"><a href="#cb12-38" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> theta, lp, <span class="va">False</span></span>
+<span id="cb12-39"><a href="#cb12-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-40"><a href="#cb12-40" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> warmup(<span class="va">self</span>, theta, n_rounds<span class="op">=</span><span class="dv">3</span>, n_per_round<span class="op">=</span><span class="dv">200</span>):</span>
+<span id="cb12-41"><a href="#cb12-41" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Re-estimate M from each round's draws. Returns the last position."""</span></span>
+<span id="cb12-42"><a href="#cb12-42" aria-hidden="true" tabindex="-1"></a>        lp <span class="op">=</span> <span class="va">self</span>.log_post(theta, <span class="va">self</span>.W)</span>
+<span id="cb12-43"><a href="#cb12-43" aria-hidden="true" tabindex="-1"></a>        n <span class="op">=</span> <span class="bu">len</span>(theta)</span>
+<span id="cb12-44"><a href="#cb12-44" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n_rounds):</span>
+<span id="cb12-45"><a href="#cb12-45" aria-hidden="true" tabindex="-1"></a>            draws <span class="op">=</span> []</span>
+<span id="cb12-46"><a href="#cb12-46" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n_per_round):</span>
+<span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a>                theta, lp, _ <span class="op">=</span> <span class="va">self</span>.step(theta, lp)</span>
+<span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a>                draws.append(theta)</span>
+<span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a>            S <span class="op">=</span> <span class="bu">len</span>(draws)</span>
+<span id="cb12-50"><a href="#cb12-50" aria-hidden="true" tabindex="-1"></a>            w <span class="op">=</span> S <span class="op">/</span> (S <span class="op">+</span> <span class="dv">5</span>) <span class="co"># same shrinkage weight as Stan's warm-up</span></span>
+<span id="cb12-51"><a href="#cb12-51" aria-hidden="true" tabindex="-1"></a>            Sigma_hat <span class="op">=</span> w <span class="op">*</span> np.cov(np.array(draws), rowvar<span class="op">=</span><span class="va">False</span>) <span class="op">+</span> <span class="fl">1e-3</span> <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> w) <span class="op">*</span> np.eye(n)</span>
+<span id="cb12-52"><a href="#cb12-52" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.set_mass_matrix(np.linalg.inv(Sigma_hat))</span>
+<span id="cb12-53"><a href="#cb12-53" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.step_size <span class="op">=</span> <span class="fl">0.1</span> <span class="co"># M now roughly matches the posterior: use a larger step</span></span>
+<span id="cb12-54"><a href="#cb12-54" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> theta</span>
+<span id="cb12-55"><a href="#cb12-55" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-56"><a href="#cb12-56" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> hmc(<span class="va">self</span>, theta, n_iter):</span>
+<span id="cb12-57"><a href="#cb12-57" aria-hidden="true" tabindex="-1"></a>        <span class="co">"""Sample with M and the step size held fixed. </span></span>
+<span id="cb12-58"><a href="#cb12-58" aria-hidden="true" tabindex="-1"></a><span class="co">        Returns the draws and the acceptance rate."""</span></span>
+<span id="cb12-59"><a href="#cb12-59" aria-hidden="true" tabindex="-1"></a>        lp <span class="op">=</span> <span class="va">self</span>.log_post(theta, <span class="va">self</span>.W)</span>
+<span id="cb12-60"><a href="#cb12-60" aria-hidden="true" tabindex="-1"></a>        draws <span class="op">=</span> np.empty((n_iter, <span class="bu">len</span>(theta)))</span>
+<span id="cb12-61"><a href="#cb12-61" aria-hidden="true" tabindex="-1"></a>        n_accept <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb12-62"><a href="#cb12-62" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> it <span class="kw">in</span> <span class="bu">range</span>(n_iter):</span>
+<span id="cb12-63"><a href="#cb12-63" aria-hidden="true" tabindex="-1"></a>            theta, lp, accepted <span class="op">=</span> <span class="va">self</span>.step(theta, lp)</span>
+<span id="cb12-64"><a href="#cb12-64" aria-hidden="true" tabindex="-1"></a>            draws[it] <span class="op">=</span> theta</span>
+<span id="cb12-65"><a href="#cb12-65" aria-hidden="true" tabindex="-1"></a>            n_accept <span class="op">+=</span> accepted</span>
+<span id="cb12-66"><a href="#cb12-66" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> draws, n_accept <span class="op">/</span> n_iter</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="prophet-by-hmc" class="level3">
+<h3 class="anchored" data-anchor-id="prophet-by-hmc">Prophet by HMC</h3>
+<p>HMC needs a starting point, but it does not have to be the MAP. We use least squares for <span class="math inline">\(\mathbf{w}\)</span>, which ignores the priors but is already close to the posterior, and the log of the residual standard deviation for <span class="math inline">\(\eta\)</span>.</p>
+<div id="783ca7f5" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run HMC Prophet</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Starting point: least squares for w, residual sd for eta (no optimization, no priors)</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>w_init, <span class="op">*</span>_ <span class="op">=</span> np.linalg.lstsq(W, y, rcond<span class="op">=</span><span class="va">None</span>)</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>r_init <span class="op">=</span> y <span class="op">-</span> W <span class="op">@</span> w_init</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>eta_init <span class="op">=</span> np.log(r_init.std())</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>theta_init <span class="op">=</span> np.append(w_init, eta_init)</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>hmc_sampler <span class="op">=</span> HMCSampler(W<span class="op">=</span>W,</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>                         log_posterior_function<span class="op">=</span>log_posterior,</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>                         grad_function<span class="op">=</span>gradient,</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a>                         n_params<span class="op">=</span>n_params,</span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a>                         step_size<span class="op">=</span><span class="fl">5e-4</span>,</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>                         L<span class="op">=</span><span class="dv">30</span>,</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a>                         rng<span class="op">=</span>np.random.default_rng(<span class="dv">1</span>))</span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>theta_start <span class="op">=</span> hmc_sampler.warmup(theta_init)</span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a>draws, acc <span class="op">=</span> hmc_sampler.hmc(theta_start, n_iter<span class="op">=</span><span class="dv">2500</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+</section>
+<section id="comparison-with-metas-prophet" class="level2">
+<h2 class="anchored" data-anchor-id="comparison-with-metas-prophet">Comparison with Meta’s Prophet</h2>
+<p>Now we fit the same data with the <code>prophet</code> package. Prophet takes a DataFrame with exactly two columns, <code>ds</code> (dates) and <code>y</code> (raw values, which it scales itself), plus a separate holidays table. <code>make_prophet()</code> uses the same settings as our model: 25 changepoints over the first 80% of the data, <span class="math inline">\(\tau = 0.05\)</span>, weekly seasonality of the same Fourier order as <span class="math inline">\(\mathbf{X}\)</span>, no yearly or daily seasonality, and <span class="math inline">\(\sigma_\beta = 10\)</span>.</p>
+<div id="21f72bb8" class="cell" data-execution_count="8">
+<details class="code-fold">
+<summary>Show code: fitting Meta Prophet</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> logging</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> prophet <span class="im">import</span> Prophet</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>logging.getLogger(<span class="st">"cmdstanpy"</span>).disabled <span class="op">=</span> <span class="va">True</span>      <span class="co"># hide Stan's progress messages</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Prophet's input: a DataFrame with columns ds (dates) and y (raw values, Prophet scales them itself)</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>df <span class="op">=</span> sim.reset_index().rename(columns<span class="op">=</span>{<span class="st">"Date"</span>: <span class="st">"ds"</span>})[[<span class="st">"ds"</span>, <span class="st">"y"</span>]]</span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Holidays: one row per occurrence; rows with the same name share one coefficient</span></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>holidays <span class="op">=</span> pd.DataFrame({</span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a>    <span class="st">"holiday"</span>: <span class="st">"holiday"</span>,</span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>    <span class="st">"ds"</span>: sim.index[sim[<span class="st">"Holiday"</span>] <span class="op">==</span> <span class="dv">1</span>],</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>    <span class="st">"lower_window"</span>: <span class="dv">0</span>,                              <span class="co"># only the day itself is affected</span></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a>    <span class="st">"upper_window"</span>: <span class="dv">0</span>,</span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a>weekly_order <span class="op">=</span> (n_beta <span class="op">-</span> <span class="dv">1</span>) <span class="op">//</span> <span class="dv">2</span>                    <span class="co"># Fourier order used in X: (columns - holiday) / 2</span></span>
+<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_prophet(<span class="op">**</span>kwargs):</span>
+<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Prophet with the same settings as our model."""</span></span>
+<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Prophet(</span>
+<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a>        growth<span class="op">=</span><span class="st">"linear"</span>,                    <span class="co"># piecewise linear trend: k, m, delta</span></span>
+<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a>        n_changepoints<span class="op">=</span>n_changepoints,      <span class="co"># 25, same as our changepoint cell</span></span>
+<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a>        changepoint_range<span class="op">=</span><span class="fl">0.8</span>,              <span class="co"># changepoints within the first 80% of the data</span></span>
+<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a>        changepoint_prior_scale<span class="op">=</span>tau,        <span class="co"># Laplace prior scale on delta (0.05)</span></span>
+<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a>        weekly_seasonality<span class="op">=</span>weekly_order,    <span class="co"># same Fourier order as fourier(..., order=...) in X</span></span>
+<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a>        yearly_seasonality<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a>        daily_seasonality<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a>        seasonality_prior_scale<span class="op">=</span>sigma_beta, <span class="co"># prior sd of the Fourier betas (10)</span></span>
+<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a>        holidays<span class="op">=</span>holidays,</span>
+<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a>        holidays_prior_scale<span class="op">=</span>sigma_beta,    <span class="co"># prior sd of the holiday beta (10)</span></span>
+<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a>        <span class="op">**</span>kwargs,</span>
+<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-35"><a href="#cb14-35" aria-hidden="true" tabindex="-1"></a><span class="co"># Full posterior with Stan's NUTS sampler (takes a couple of minutes)</span></span>
+<span id="cb14-36"><a href="#cb14-36" aria-hidden="true" tabindex="-1"></a><span class="co"># 4 chains x 1000 iterations; the first half of each chain is warm-up -&gt; 2000 draws</span></span>
+<span id="cb14-37"><a href="#cb14-37" aria-hidden="true" tabindex="-1"></a><span class="co"># seed=123 is passed on to Stan, so the NUTS draws are the same on every run</span></span>
+<span id="cb14-38"><a href="#cb14-38" aria-hidden="true" tabindex="-1"></a>m_mcmc <span class="op">=</span> make_prophet(mcmc_samples<span class="op">=</span><span class="dv">1000</span>).fit(df, show_progress<span class="op">=</span><span class="va">False</span>, seed<span class="op">=</span><span class="dv">123</span>)</span>
+<span id="cb14-39"><a href="#cb14-39" aria-hidden="true" tabindex="-1"></a>pm <span class="op">=</span> m_mcmc.params                                  <span class="co"># k, m, delta, beta, sigma_obs, trend (scaled units)</span></span>
+<span id="cb14-40"><a href="#cb14-40" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"Prophet draws:"</span>, pm[<span class="st">"k"</span>].shape[<span class="dv">0</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Parameters.</strong> Both samplers store their draws in scaled units, so we multiply by <code>y_scale</code> to compare against the values used in the simulation. Prophet stores <span class="math inline">\(\sigma\)</span> directly, while our sampler stores <span class="math inline">\(\eta = \log\sigma\)</span>. Only the first weekly harmonic was simulated, so the true value of every higher harmonic is 0.</p>
+<div id="tbl-param-comparison" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-param-comparison-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4: Posterior means and standard deviations from Meta Prophet (NUTS) and HMC Prophet. The weekly, holiday and noise rows are in original units; the true values are 4, 2, 0, 0, 15 and 2.
+</figcaption>
+<div aria-describedby="tbl-param-comparison-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th style="text-align: right;">Prophet NUTS mean</th>
+<th style="text-align: right;">HMC mean</th>
+<th style="text-align: right;">Prophet NUTS sd</th>
+<th style="text-align: right;">HMC sd</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>k (scaled)</td>
+<td style="text-align: right;">0.553</td>
+<td style="text-align: right;">0.550</td>
+<td style="text-align: right;">0.078</td>
+<td style="text-align: right;">0.072</td>
+</tr>
+<tr class="even">
+<td>m (scaled)</td>
+<td style="text-align: right;">0.372</td>
+<td style="text-align: right;">0.372</td>
+<td style="text-align: right;">0.003</td>
+<td style="text-align: right;">0.003</td>
+</tr>
+<tr class="odd">
+<td>weekly sin (n=1)</td>
+<td style="text-align: right;">3.925</td>
+<td style="text-align: right;">3.926</td>
+<td style="text-align: right;">0.103</td>
+<td style="text-align: right;">0.102</td>
+</tr>
+<tr class="even">
+<td>weekly cos (n=1)</td>
+<td style="text-align: right;">2.022</td>
+<td style="text-align: right;">2.023</td>
+<td style="text-align: right;">0.102</td>
+<td style="text-align: right;">0.106</td>
+</tr>
+<tr class="odd">
+<td>weekly sin (n=2)</td>
+<td style="text-align: right;">0.099</td>
+<td style="text-align: right;">0.089</td>
+<td style="text-align: right;">0.100</td>
+<td style="text-align: right;">0.108</td>
+</tr>
+<tr class="even">
+<td>weekly cos (n=2)</td>
+<td style="text-align: right;">0.034</td>
+<td style="text-align: right;">0.043</td>
+<td style="text-align: right;">0.103</td>
+<td style="text-align: right;">0.104</td>
+</tr>
+<tr class="odd">
+<td>holiday effect</td>
+<td style="text-align: right;">16.701</td>
+<td style="text-align: right;">16.707</td>
+<td style="text-align: right;">1.396</td>
+<td style="text-align: right;">1.486</td>
+</tr>
+<tr class="even">
+<td>noise sd σ</td>
+<td style="text-align: right;">1.977</td>
+<td style="text-align: right;">1.974</td>
+<td style="text-align: right;">0.053</td>
+<td style="text-align: right;">0.053</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<div id="8f386063" class="cell" data-execution_count="9">
+<details class="code-fold">
+<summary>Show code: parameter comparison table</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Key parameters: Prophet's NUTS draws vs our HMC draws (original units where it makes sense)</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>p_beta <span class="op">=</span> pm[<span class="st">"beta"</span>] <span class="op">*</span> y_scale                       <span class="co"># (2000, n_beta): sin1, cos1, sin2, cos2, ..., holiday</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>o_beta <span class="op">=</span> draws[:, idx_beta] <span class="op">*</span> y_scale               <span class="co"># (2500, n_beta), same order</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>rows <span class="op">=</span> {</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>    <span class="st">"k (scaled)"</span>: (pm[<span class="st">"k"</span>].ravel(), draws[:, <span class="dv">0</span>]),</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"m (scaled)"</span>: (pm[<span class="st">"m"</span>].ravel(), draws[:, <span class="dv">1</span>]),</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> n <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, weekly_order <span class="op">+</span> <span class="dv">1</span>):                <span class="co"># every weekly harmonic in X</span></span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a>    rows[<span class="ss">f"weekly sin (n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span>] <span class="op">=</span> (p_beta[:, <span class="dv">2</span> <span class="op">*</span> (n <span class="op">-</span> <span class="dv">1</span>)],     o_beta[:, <span class="dv">2</span> <span class="op">*</span> (n <span class="op">-</span> <span class="dv">1</span>)])</span>
+<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a>    rows[<span class="ss">f"weekly cos (n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span>] <span class="op">=</span> (p_beta[:, <span class="dv">2</span> <span class="op">*</span> (n <span class="op">-</span> <span class="dv">1</span>) <span class="op">+</span> <span class="dv">1</span>], o_beta[:, <span class="dv">2</span> <span class="op">*</span> (n <span class="op">-</span> <span class="dv">1</span>) <span class="op">+</span> <span class="dv">1</span>])</span>
+<span id="cb15-12"><a href="#cb15-12" aria-hidden="true" tabindex="-1"></a>rows[<span class="st">"holiday effect"</span>] <span class="op">=</span> (p_beta[:, <span class="op">-</span><span class="dv">1</span>], o_beta[:, <span class="op">-</span><span class="dv">1</span>])</span>
+<span id="cb15-13"><a href="#cb15-13" aria-hidden="true" tabindex="-1"></a>rows[<span class="st">"noise sd σ"</span>] <span class="op">=</span> (pm[<span class="st">"sigma_obs"</span>].ravel() <span class="op">*</span> y_scale, np.exp(draws[:, <span class="op">-</span><span class="dv">1</span>]) <span class="op">*</span> y_scale)</span>
+<span id="cb15-14"><a href="#cb15-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-15"><a href="#cb15-15" aria-hidden="true" tabindex="-1"></a><span class="co"># true values from the simulation; only n=1 was simulated, so higher harmonics are 0</span></span>
+<span id="cb15-16"><a href="#cb15-16" aria-hidden="true" tabindex="-1"></a>truth <span class="op">=</span> {<span class="st">"weekly sin (n=1)"</span>: <span class="fl">4.0</span>, <span class="st">"weekly cos (n=1)"</span>: <span class="fl">2.0</span>, <span class="st">"holiday effect"</span>: <span class="fl">15.0</span>, <span class="st">"noise sd σ"</span>: <span class="fl">2.0</span>}</span>
+<span id="cb15-17"><a href="#cb15-17" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> n <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">2</span>, weekly_order <span class="op">+</span> <span class="dv">1</span>):</span>
+<span id="cb15-18"><a href="#cb15-18" aria-hidden="true" tabindex="-1"></a>    truth[<span class="ss">f"weekly sin (n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span>] <span class="op">=</span> truth[<span class="ss">f"weekly cos (n=</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span>] <span class="op">=</span> <span class="fl">0.0</span></span>
+<span id="cb15-19"><a href="#cb15-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-20"><a href="#cb15-20" aria-hidden="true" tabindex="-1"></a>comparison <span class="op">=</span> pd.DataFrame({</span>
+<span id="cb15-21"><a href="#cb15-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"true"</span>:              [truth.get(name, np.nan) <span class="cf">for</span> name <span class="kw">in</span> rows],</span>
+<span id="cb15-22"><a href="#cb15-22" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Prophet NUTS mean"</span>: [a.mean() <span class="cf">for</span> a, b <span class="kw">in</span> rows.values()],</span>
+<span id="cb15-23"><a href="#cb15-23" aria-hidden="true" tabindex="-1"></a>    <span class="st">"HMC mean"</span>:      [b.mean() <span class="cf">for</span> a, b <span class="kw">in</span> rows.values()],</span>
+<span id="cb15-24"><a href="#cb15-24" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Prophet NUTS sd"</span>:   [a.std() <span class="cf">for</span> a, b <span class="kw">in</span> rows.values()],</span>
+<span id="cb15-25"><a href="#cb15-25" aria-hidden="true" tabindex="-1"></a>    <span class="st">"HMC sd"</span>:        [b.std() <span class="cf">for</span> a, b <span class="kw">in</span> rows.values()],</span>
+<span id="cb15-26"><a href="#cb15-26" aria-hidden="true" tabindex="-1"></a>}, index<span class="op">=</span>rows.keys()).<span class="bu">round</span>(<span class="dv">3</span>)</span>
+<span id="cb15-27"><a href="#cb15-27" aria-hidden="true" tabindex="-1"></a>display(comparison)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Trend.</strong> Each posterior draw gives one full set of parameters, <span class="math inline">\(k\)</span>, <span class="math inline">\(m\)</span> and <span class="math inline">\(\boldsymbol{\delta}\)</span>. Plugging them into the trend formula, <span class="math inline">\(k\,\mathbf{t} + m + \mathbf{D}\boldsymbol{\delta}\)</span>, gives that draw’s trend value on every day. Stacking the draws gives a table with one row per draw and one column per day:</p>
+<div id="tbl-trend-draws" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-trend-draws-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;5: Posterior trend draws, in original units (illustrative values)
+</figcaption>
+<div aria-describedby="tbl-trend-draws-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>day 0</th>
+<th>day 1</th>
+<th>…</th>
+<th>day 300</th>
+<th>…</th>
+<th>day 729</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>draw 1</td>
+<td>50.1</td>
+<td>50.2</td>
+<td>…</td>
+<td>84.0</td>
+<td>…</td>
+<td>126.3</td>
+</tr>
+<tr class="even">
+<td>draw 2</td>
+<td>49.8</td>
+<td>49.9</td>
+<td>…</td>
+<td>84.1</td>
+<td>…</td>
+<td>126.8</td>
+</tr>
+<tr class="odd">
+<td>⋮</td>
+<td></td>
+<td></td>
+<td></td>
+<td>⋮</td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td>draw 2500</td>
+<td>50.3</td>
+<td>50.4</td>
+<td>…</td>
+<td>83.9</td>
+<td>…</td>
+<td>125.9</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>Each <strong>row</strong> is one draw’s trend line across all 730 days. Each <strong>column</strong> is the posterior distribution of the trend on one day. The bands in the plot come from the columns: for every day, the 5th and 95th percentiles of that day’s values give the edges of the 90% band, and the 50th percentile gives the median. That is why the band can be wider on some days than on others.</p>
+<p>To examine the difference between the estimated trends by the two estimators, we subtract the true trend value from the estimates and plot the differences:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="hmc_vs_nuts.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Posterior trend from Meta Prophet (NUTS) and HMC Prophet, shown as the difference from the true trend: median and 90% band."><img src="hmc_vs_nuts.png" class="img-fluid figure-img" alt="Posterior trend from Meta Prophet (NUTS) and HMC Prophet, shown as the difference from the true trend: median and 90% band."></a></p>
+<figcaption>Posterior trend from Meta Prophet (NUTS) and HMC Prophet, shown as the difference from the true trend: median and 90% band.</figcaption>
+</figure>
+</div>
+<div id="01e91d49" class="cell" data-execution_count="10">
+<details class="code-fold">
+<summary>Show code: trend comparison plot</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Trend: both posteriors, shown as the difference from the true trend so the bands are visible</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>prophet_trend <span class="op">=</span> pm[<span class="st">"trend"</span>] <span class="op">*</span> y_scale                                   <span class="co"># (2000, 730), original units</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>our_trend <span class="op">=</span> (draws[:, :<span class="dv">2</span> <span class="op">+</span> n_delta] <span class="op">@</span> W[:, :<span class="dv">2</span> <span class="op">+</span> n_delta].T) <span class="op">*</span> y_scale    <span class="co"># (2500, 730), original units</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>p_lo, p_med, p_hi <span class="op">=</span> np.percentile(prophet_trend <span class="op">-</span> true_trend, [<span class="dv">5</span>, <span class="dv">50</span>, <span class="dv">95</span>], axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>o_lo, o_med, o_hi <span class="op">=</span> np.percentile(our_trend <span class="op">-</span> true_trend, [<span class="dv">5</span>, <span class="dv">50</span>, <span class="dv">95</span>], axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="dv">4</span>))</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>ax.fill_between(day, p_lo, p_hi, color<span class="op">=</span><span class="st">"#f47230"</span>, alpha<span class="op">=</span><span class="fl">0.25</span>, label<span class="op">=</span><span class="st">"Meta Prophet 90% band"</span>)</span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>ax.plot(day, p_med, color<span class="op">=</span><span class="st">"#f47230"</span>, lw<span class="op">=</span><span class="dv">2</span>, label<span class="op">=</span><span class="st">"Meta Prophet median"</span>)</span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>ax.fill_between(day, o_lo, o_hi, color<span class="op">=</span><span class="st">"#257de0"</span>, alpha<span class="op">=</span><span class="fl">0.25</span>, label<span class="op">=</span><span class="st">"HMC Prophet 90% band"</span>)</span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>ax.plot(day, o_med, color<span class="op">=</span><span class="st">"#1b64be"</span>, lw<span class="op">=</span><span class="fl">1.5</span>, ls<span class="op">=</span><span class="st">"--"</span>, label<span class="op">=</span><span class="st">"HMC Prophet median"</span>)</span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>ax.axhline(<span class="dv">0</span>, color<span class="op">=</span><span class="st">"#191919"</span>, lw<span class="op">=</span><span class="dv">1</span>, ls<span class="op">=</span><span class="st">":"</span>)</span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Day"</span>)</span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Estimated trend − true trend"</span>)</span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>ax.legend(frameon<span class="op">=</span><span class="va">False</span>, loc<span class="op">=</span><span class="st">"lower left"</span>, ncol<span class="op">=</span><span class="dv">2</span>)</span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>fig.tight_layout()</span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Seasonality.</strong> The weekly seasonality works the same way as the trend, over one week instead of two years. Each draw’s seasonality coefficients, the first <span class="math inline">\(2N\)</span> entries of <span class="math inline">\(\boldsymbol{\beta}\)</span>, plugged into the Fourier terms give that draw’s weekly curve:</p>
+<p><span class="math display">\[
+s(t) = \sum_{n=1}^{N} \Big( a_n \sin\tfrac{2\pi n t}{7} + b_n \cos\tfrac{2\pi n t}{7} \Big)
+\]</span></p>
+<p>We evaluate each curve on a fine grid over one week, starting on a Monday, and take the 5th, 50th and 95th percentiles at each point. Unlike the trend, the weekly pattern only moves about <span class="math inline">\(\pm 4.5\)</span> units around zero, so it can be plotted directly, with no need to subtract the true pattern.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="seasonality_comparison.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Weekly seasonality from Meta Prophet (NUTS) and HMC Prophet: median and 90% band, against the true weekly pattern."><img src="seasonality_comparison.png" class="img-fluid figure-img" alt="Weekly seasonality from Meta Prophet (NUTS) and HMC Prophet: median and 90% band, against the true weekly pattern."></a></p>
+<figcaption>Weekly seasonality from Meta Prophet (NUTS) and HMC Prophet: median and 90% band, against the true weekly pattern.</figcaption>
+</figure>
+</div>
+<p>Both samplers recover the true weekly pattern, <span class="math inline">\(4\sin(2\pi t/7) + 2\cos(2\pi t/7)\)</span>, and their bands lie on top of each other. The second harmonic adds almost nothing, which matches its coefficients being close to zero in <a href="#tbl-param-comparison" class="quarto-xref">Table&nbsp;4</a>.</p>
+<div id="2150fdd5" class="cell" data-execution_count="11">
+<details class="code-fold">
+<summary>Show code: seasonality comparison plot</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Weekly seasonality: each draw's weekly curve, summarized by percentiles at each point of the week</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>n_fourier <span class="op">=</span> <span class="dv">2</span> <span class="op">*</span> weekly_order                        <span class="co"># the sin/cos columns of X (the last column is the holiday)</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>t_week <span class="op">=</span> t_epoch[<span class="dv">0</span>] <span class="op">+</span> np.linspace(<span class="dv">0</span>, <span class="dv">7</span>, <span class="dv">141</span>)        <span class="co"># one week on a fine grid, starting Monday 2024-01-01</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>F_week <span class="op">=</span> fourier(t_week, period<span class="op">=</span><span class="dv">7</span>, order<span class="op">=</span>weekly_order)                 <span class="co"># (141, n_fourier)</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>prophet_week <span class="op">=</span> (pm[<span class="st">"beta"</span>][:, :n_fourier] <span class="op">@</span> F_week.T) <span class="op">*</span> y_scale        <span class="co"># (2000, 141), original units</span></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>our_week <span class="op">=</span> (draws[:, idx_beta][:, :n_fourier] <span class="op">@</span> F_week.T) <span class="op">*</span> y_scale    <span class="co"># (2500, 141), original units</span></span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>true_week <span class="op">=</span> <span class="dv">4</span> <span class="op">*</span> np.sin(<span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> t_week <span class="op">/</span> <span class="dv">7</span>) <span class="op">+</span> <span class="dv">2</span> <span class="op">*</span> np.cos(<span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> t_week <span class="op">/</span> <span class="dv">7</span>)</span>
+<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a>p_lo, p_med, p_hi <span class="op">=</span> np.percentile(prophet_week, [<span class="dv">5</span>, <span class="dv">50</span>, <span class="dv">95</span>], axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a>o_lo, o_med, o_hi <span class="op">=</span> np.percentile(our_week, [<span class="dv">5</span>, <span class="dv">50</span>, <span class="dv">95</span>], axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> t_week <span class="op">-</span> t_week[<span class="dv">0</span>]                              <span class="co"># days since Monday</span></span>
+<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="dv">4</span>))</span>
+<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a>ax.fill_between(x, p_lo, p_hi, color<span class="op">=</span><span class="st">"#f47230"</span>, alpha<span class="op">=</span><span class="fl">0.25</span>, label<span class="op">=</span><span class="st">"Meta Prophet 90% band"</span>)</span>
+<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a>ax.plot(x, p_med, color<span class="op">=</span><span class="st">"#f47230"</span>, lw<span class="op">=</span><span class="dv">2</span>, label<span class="op">=</span><span class="st">"Meta Prophet median"</span>)</span>
+<span id="cb17-17"><a href="#cb17-17" aria-hidden="true" tabindex="-1"></a>ax.fill_between(x, o_lo, o_hi, color<span class="op">=</span><span class="st">"#257de0"</span>, alpha<span class="op">=</span><span class="fl">0.25</span>, label<span class="op">=</span><span class="st">"HMC Prophet 90% band"</span>)</span>
+<span id="cb17-18"><a href="#cb17-18" aria-hidden="true" tabindex="-1"></a>ax.plot(x, o_med, color<span class="op">=</span><span class="st">"#1b64be"</span>, lw<span class="op">=</span><span class="fl">1.5</span>, ls<span class="op">=</span><span class="st">"--"</span>, label<span class="op">=</span><span class="st">"HMC Prophet median"</span>)</span>
+<span id="cb17-19"><a href="#cb17-19" aria-hidden="true" tabindex="-1"></a>ax.plot(x, true_week, color<span class="op">=</span><span class="st">"#191919"</span>, lw<span class="op">=</span><span class="dv">1</span>, ls<span class="op">=</span><span class="st">":"</span>, label<span class="op">=</span><span class="st">"True weekly pattern"</span>)</span>
+<span id="cb17-20"><a href="#cb17-20" aria-hidden="true" tabindex="-1"></a>ax.axhline(<span class="dv">0</span>, color<span class="op">=</span><span class="st">"#c2c2c2"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb17-21"><a href="#cb17-21" aria-hidden="true" tabindex="-1"></a>ax.set_xticks(np.arange(<span class="dv">8</span>))</span>
+<span id="cb17-22"><a href="#cb17-22" aria-hidden="true" tabindex="-1"></a>ax.set_xticklabels([<span class="st">"Mon"</span>, <span class="st">"Tue"</span>, <span class="st">"Wed"</span>, <span class="st">"Thu"</span>, <span class="st">"Fri"</span>, <span class="st">"Sat"</span>, <span class="st">"Sun"</span>, <span class="st">"Mon"</span>])</span>
+<span id="cb17-23"><a href="#cb17-23" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Day of week"</span>)</span>
+<span id="cb17-24"><a href="#cb17-24" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Weekly seasonality s(t)"</span>)</span>
+<span id="cb17-25"><a href="#cb17-25" aria-hidden="true" tabindex="-1"></a>ax.legend(frameon<span class="op">=</span><span class="va">False</span>, loc<span class="op">=</span><span class="st">"upper left"</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb17-26"><a href="#cb17-26" aria-hidden="true" tabindex="-1"></a>ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb17-27"><a href="#cb17-27" aria-hidden="true" tabindex="-1"></a>fig.tight_layout()</span>
+<span id="cb17-28"><a href="#cb17-28" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Full fit.</strong> Putting the pieces back together, each draw gives a full fitted line, the mean <span class="math inline">\(\boldsymbol{\mu} = \mathbf{W}\mathbf{w}\)</span>: trend, weekly seasonality and the holiday effect combined. For Meta Prophet, the same line is its stored trend plus <span class="math inline">\(\mathbf{X}\boldsymbol{\beta}\)</span>, since its <span class="math inline">\(\mathbf{X}\)</span> matches ours. The plot shows the posterior median of each over the full two years, against the data and the true mean used in the simulation. The uncertainty of each piece is already shown in the plots above, so only the medians are drawn here.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="full_fit_comparison.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Full fit from Meta Prophet (NUTS) and HMC Prophet: posterior median of trend + seasonality + holiday, against the data and the true mean."><img src="full_fit_comparison.png" class="img-fluid figure-img" alt="Full fit from Meta Prophet (NUTS) and HMC Prophet: posterior median of trend + seasonality + holiday, against the data and the true mean."></a></p>
+<figcaption>Full fit from Meta Prophet (NUTS) and HMC Prophet: posterior median of trend + seasonality + holiday, against the data and the true mean.</figcaption>
+</figure>
+</div>
+<p>Both medians follow the true mean closely: the two trend bends at days 250 and 500, the weekly cycle, and the holiday spikes at days 0 and 365. The two lines are almost indistinguishable.</p>
+<div id="3acd2f40" class="cell" data-execution_count="12">
+<details class="code-fold">
+<summary>Show code: full fit plot</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Full fit: trend + seasonality + holiday, the posterior median of the mean mu = W w</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>prophet_mu <span class="op">=</span> (pm[<span class="st">"trend"</span>] <span class="op">+</span> pm[<span class="st">"beta"</span>] <span class="op">@</span> X.T) <span class="op">*</span> y_scale     <span class="co"># (2000, 730), original units</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>our_mu <span class="op">=</span> (draws[:, :<span class="op">-</span><span class="dv">1</span>] <span class="op">@</span> W.T) <span class="op">*</span> y_scale                     <span class="co"># (2500, 730), original units</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>true_mu <span class="op">=</span> true_trend <span class="op">+</span> weekly <span class="op">+</span> holiday                      <span class="co"># the simulated mean, without noise</span></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">4.5</span>))</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>ax.scatter(day, y_raw, s<span class="op">=</span><span class="dv">4</span>, color<span class="op">=</span><span class="st">"#c2c2c2"</span>, label<span class="op">=</span><span class="st">"Data"</span>)</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>ax.plot(day, true_mu, color<span class="op">=</span><span class="st">"#191919"</span>, lw<span class="op">=</span><span class="dv">1</span>, ls<span class="op">=</span><span class="st">":"</span>, label<span class="op">=</span><span class="st">"True mean"</span>)</span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>ax.plot(day, np.median(prophet_mu, axis<span class="op">=</span><span class="dv">0</span>), color<span class="op">=</span><span class="st">"#f47230"</span>, lw<span class="op">=</span><span class="fl">1.2</span>, label<span class="op">=</span><span class="st">"Meta Prophet median"</span>)</span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>ax.plot(day, np.median(our_mu, axis<span class="op">=</span><span class="dv">0</span>), color<span class="op">=</span><span class="st">"#1b64be"</span>, lw<span class="op">=</span><span class="dv">1</span>, ls<span class="op">=</span><span class="st">"--"</span>, label<span class="op">=</span><span class="st">"HMC Prophet median"</span>)</span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Day"</span>)</span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"y"</span>)</span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a>ax.legend(frameon<span class="op">=</span><span class="va">False</span>, loc<span class="op">=</span><span class="st">"upper left"</span>)</span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a>fig.tight_layout()</span>
+<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>M. Betancourt. <a href="https://arxiv.org/abs/1701.02434">A Conceptual Introduction to Hamiltonian Monte Carlo.</a> arXiv:1701.02434 [stat.ME], 2017.</li>
+<li>Stan Development Team. <a href="https://mc-stan.org/docs/reference-manual/">Stan Reference Manual</a>, “HMC Algorithm Parameters” (step size and mass matrix adaptation during warm-up).</li>
+<li>S. J. Taylor and B. Letham. <a href="https://www.tandfonline.com/doi/abs/10.1080/00031305.2017.1380080">Forecasting at Scale.</a> <em>The American Statistician</em>, 72(1):37–45, 2018.</li>
+<li>Prophet’s Stan model, <a href="https://github.com/facebook/prophet/blob/main/python/stan/prophet.stan"><code>prophet.stan</code></a>, in the facebook/prophet repository.</li>
+<li>S. Thomas and W. Tu. <a href="https://arxiv.org/abs/2006.16194">Learning Hamiltonian Monte Carlo in R.</a> arXiv:2006.16194v2 [stat.CO], 2020.</li>
+</ul>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a><div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" id="quarto-reuse"><h2 class="anchored quarto-appendix-heading">Reuse</h2><div class="quarto-appendix-contents"><div><a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div></div></section><section class="quarto-appendix-contents" id="quarto-citation"><h2 class="anchored quarto-appendix-heading">Citation</h2><div><div class="quarto-appendix-secondary-label">For attribution, please cite this work as:</div><div id="ref-wang2026" class="csl-entry quarto-appendix-citeas" role="listitem">
+Wang, Ray. 2026. <span>“Prophet from Scratch with Hamiltonian Monte
+Carlo.”</span> December 14. <a href="https://changruiraywang.com/blog/2026-12-14-hmc-prophet/">https://changruiraywang.com/blog/2026-12-14-hmc-prophet/</a>.
+</div></div></section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/changruiraywang\.com");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>© 2026 Ray Wang ∙ Made with <a href="https://quarto.org">Quarto</a></p>
+</div>   
+    <div class="nav-footer-center">
+<p><a class="link-dark me-1" href="../../accessibility.html" title="Accessibility commitment" target="_blank" rel="noopener"><i class="fa-solid fa-universal-access" aria-label="universal-access"></i></a> <a class="link-dark me-1" href="https://linkedin.com/in/" title="LinkedIn" target="_blank" rel="noopener"><i class="fa-brands fa-linkedin" aria-label="linkedin"></i></a> <a class="link-dark me-1" href="https://github.com/" title="GitHub" target="_blank" rel="noopener"><i class="fa-brands fa-github" aria-label="github"></i></a> <a class="link-dark me-1" href="mailto:you@example.com" title="Email" target="_blank" rel="noopener"><i class="fa-solid fa-envelope" aria-label="envelope"></i></a></p>
+</div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="../../accessibility.html">
+<p>Accessibility</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../contact.html">
+<p>Contact</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../license.html">
+<p>License</p>
+</a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="../../blog/index.xml">
+      <i class="bi bi-rss" role="img">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
+
+
+
+
+</body></html>

@@ -1,0 +1,883 @@
+---
+title: "Prophet from Scratch with Hamiltonian Monte Carlo"
+author: Ray Wang
+date: "2026-12-14"
+description: "Deriving Prophet's log posterior and its gradient, and fitting the model with a hand-written HMC sampler."
+categories: [Statistics, Time Series, Forecasting, Prophet]
+image: sidebar.jpg
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    include-in-header:
+      text: |
+        <style>.cell-output-display img { max-width: 100%; height: auto; }</style>
+draft: false
+jupyter: learnpython
+execute:
+  eval: false
+  echo: true
+  warning: false
+---
+
+## Introduction
+
+In this post, I implement the Prophet model from scratch using the Hamiltonian Monte Carlo (HMC) algorithm. As someone who loves connecting the dots, I find this exercise fascinating as it allows me to put two theoretical concepts to work in practice. The goal of this project is to estimate the Prophet model using an HMC algorithm built from scratch, and to compare the results with those from the actual Prophet package.
+
+This post builds on the trend, seasonality and holiday components, and the matrix form of the model, covered in [Meta Prophet from Scratch - Introduction](../2026-11-26-meta-prophet/index.qmd). If you are new to Prophet, start there.
+
+We start by deriving the gradient of the log posterior of the Prophet model since that is what the HMC sampler needs. We then fit the Prophet model with both HMC and the actual Prophet package. We finish the post with a comparison of the parameters estimated by the two methods.
+
+## Simplified Matrix Form of Prophet
+
+Prophet decomposes a time series into trend, seasonality, and holiday effects:
+
+$y(t) = \mu(t) + \epsilon(t) = g(t) + s(t) + h(t) + \epsilon(t), \epsilon \sim \mathcal{N}(0, \sigma^2)$
+
+In matrix form, the model is expressed as:
+
+$$
+\mathbf{y} = \underbrace{\overbrace{(k\mathbf{1} + \mathbf{A}\boldsymbol{\delta})\odot\mathbf{t} + (m\mathbf{1} + \mathbf{A}\boldsymbol{\gamma})}^{\mathbf{g}} + \overbrace{\mathbf{X}\boldsymbol{\beta}}^{\mathbf{s} + \mathbf{h}}}_{\boldsymbol{\mu}} + \boldsymbol{\epsilon}
+$$
+
+where
+
+- $k$ is the base growth rate, to be estimated;
+- $m$ is the offset, to be estimated;
+- $\boldsymbol{\delta}$ is the change in growth rate at each changepoint, to be estimated;
+- $\boldsymbol{\beta}$ holds the Fourier (seasonality) and holiday coefficients, to be estimated;
+- $\sigma$ is the noise standard deviation, to be estimated;
+- $\mathbf{A}$ holds the changepoint indicators, $A_{ij} = \mathbf{1}(t_i \ge s_j)$, which are given;
+- $\mathbf{X}$ holds the Fourier columns (one sine and cosine pair per harmonic) and the holiday indicator columns, which are given;
+- $\mathbf{s}$ holds the changepoint times $s_1, \dots, s_S$, which are given;
+- $\boldsymbol{\gamma}$ holds the offset corrections that keep the trend continuous, $\gamma_j = -s_j\delta_j$, computed from $\boldsymbol{\delta}$.
+
+For computational convenience in the HMC estimation, we need to simplify the trend component first by rearranging the terms.
+
+To understand the simplification, let's look at the model in the regular (non-matrix) form. If we take advantage of the relationship between offset corrections and changepoint effects in the linear trend expression:
+
+$\gamma_j = -s_j\delta_j$ 
+
+Swapping the term in, we get the trend expressed as:
+
+$$
+\begin{aligned}
+g(t_i) &= \Big(k + \sum_j A_{ij}\delta_j\Big)t_i + \Big(m + \sum_j A_{ij}\gamma_j\Big) \\
+&= k\,t_i + m + \sum_j A_{ij}\,\delta_j\,t_i - \sum_j A_{ij}\,s_j\,\delta_j \\
+&= k\,t_i + m + \sum_j \underbrace{A_{ij}(t_i - s_j)}_{D_{ij}}\,\delta_j
+\end{aligned}
+$$
+
+where $D_{ij} = A_{ij}(t_i - s_j)$ is called the hinge function that captures the effect of changepoints on the trend.
+
+To understand the hinge term, recall that $A$, with time points on rows and changepoints on columns, is the indicator matrix for changepoints. Each entry $A_{ij}$ indicates whether the time point $t_i$ is after the changepoint $s_j$. Now if we expand $A$ by adding weights to the 1's, we get the hinge matrix. For each time point $t_i$, we get:
+
+$$
+\sum_j \underbrace{A_{ij}}_{\text{turn on changepoint}}\ \underbrace{(t_i - s_j)}_{\text{distance}}\ \underbrace{\delta_j}_{\text{changepoint effect}}
+$$
+
+That is, the hinge effectively sums the contributions of all changepoints that have occurred up to time $t_i$, weighted by how far past each changepoint we are.
+
+Using an example with 4 time points $t=(3,7,12,18)$ and 3 changepoints $s=(5,10,15)$, we can illustrate the structure of the hinge matrix $\mathbf{D}$:
+
+$$
+\mathbf{D} = \begin{pmatrix}
+0 & 0 & 0 \\
+7-5 & 0 & 0 \\
+12-5 & 12-10 & 0 \\
+18-5 & 18-10 & 18-15
+\end{pmatrix}
+$$
+
+Now the trend component in the matrix form of the model can be expressed as:
+
+$$
+k\,\mathbf{t} + m\,\mathbf{1} + \mathbf{D}\boldsymbol{\delta}
+$$
+
+Adding seasonality back in, the mean in matrix form can be expressed as:
+
+$$
+\boldsymbol{\mu} = k\,\mathbf{t} + m\,\mathbf{1} + \mathbf{D}\boldsymbol{\delta} + \mathbf{X}\boldsymbol{\beta}
+= \mathbf{W}\mathbf{w},
+\qquad
+\mathbf{W} = [\,\mathbf{t},\ \mathbf{1},\ \mathbf{D},\ \mathbf{X}\,],\quad
+\mathbf{w} = (k,\ m,\ \boldsymbol{\delta},\ \boldsymbol{\beta})
+$$
+
+where $\mathbf{W}$ is the design matrix that combines the time vector, intercept, changepoint effects, and seasonality/holiday effects, and $\mathbf{w}$ is the **vector of parameters** to be estimated. This linear representation allows us to apply standard linear regression techniques and Bayesian inference methods to estimate the parameters of the Prophet model.
+
+Now let's see an example of $\mathbf{W}$ and $\mathbf{w}$, using the same time points and changepoints as above, with $k = 1$, $m = 2$, $\boldsymbol{\delta} = (0.5, -0.2, 0.3)$ and $\boldsymbol{\beta} = (0.2, 0.3, 1.0)$:
+
+$$
+\mathbf{W} = [\,\mathbf{t},\ \mathbf{1},\ \mathbf{D},\ \mathbf{X}\,] =
+\left(\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\underbrace{\begin{matrix} 3 \\ 7 \\ 12 \\ 18 \end{matrix}}_{\mathbf{t}}
+\;\;
+\underbrace{\begin{matrix} 1 \\ 1 \\ 1 \\ 1 \end{matrix}}_{\mathbf{1}}
+\;
+\left|\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\;
+\underbrace{\begin{matrix} 0 & 0 & 0 \\ 2 & 0 & 0 \\ 7 & 2 & 0 \\ 13 & 8 & 3 \end{matrix}}_{\mathbf{D}}
+\;
+\left|\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right.
+\;
+\underbrace{\begin{matrix} 0.434 & -0.901 & 0 \\ 0.000 & 1.000 & 1 \\ -0.975 & -0.223 & 0 \\ -0.434 & -0.901 & 0 \end{matrix}}_{\mathbf{X}}
+\left.\vphantom{\begin{matrix}0\\0\\0\\0\end{matrix}}\right),
+\qquad
+\mathbf{w} = \begin{pmatrix} 1 \\ 2 \\ \hline 0.5 \\ -0.2 \\ 0.3 \\ \hline 0.2 \\ 0.3 \\ 1.0 \end{pmatrix}
+$$
+
+where $\mathbf{D}$ holds the trend (changepoint) columns and $\mathbf{X}$ holds the seasonality and holiday columns.
+
+Now with the same four example time points (t=3,7,12,18), we can perform the regular matrix multiplication to get the mean vector $\boldsymbol{\mu}$:
+
+| $t$ | Trend: $k t + m + \mathbf{D}_i\boldsymbol{\delta}$ | Seasonality + holiday: $\mathbf{X}_i\boldsymbol{\beta}$ | $\mu_i$ |
+|---|---|---|---|
+| 3 | $3 + 2 + 0 = 5.0$ | $0.0868 - 0.2703 + 0 = -0.184$ | $4.82$ |
+| 7 | $7 + 2 + 2(0.5) = 10.0$ | $0 + 0.3 + 1.0 = 1.300$ | $11.30$ |
+| 12 | $12 + 2 + 7(0.5) + 2(-0.2) = 17.1$ | $-0.1950 - 0.0669 = -0.262$ | $16.84$ |
+| 18 | $18 + 2 + 13(0.5) + 8(-0.2) + 3(0.3) = 25.8$ | $-0.0868 - 0.2703 = -0.357$ | $25.44$ |
+
+: Computing $\boldsymbol{\mu} = \mathbf{W}\mathbf{w}$ row by row {#tbl-mu-rows}
+
+The key benefit of this rearranged matrix form is that the whole Prophet mean can now be expressed as one matrix $\mathbf{W}$ multiplying one parameter vector $\mathbf{w}$, which is the same form as the linear regression, $\boldsymbol{\mu} = \mathbf{X}\boldsymbol{\beta}$, with a larger design matrix.
+
+## Log Posterior
+
+The HMC algorithm requires the gradient of the log posterior. Here we walk through the process step by step, starting with the log posterior.
+
+The log posterior is the sum of the log likelihood and the log prior, up to a constant:
+$$
+p(\theta \mid \mathbf{y}) = \frac{p(\mathbf{y} \mid \theta)\,p(\theta)}{p(\mathbf{y})}
+\quad\Longrightarrow\quad
+\log p(\theta \mid \mathbf{y}) = \log p(\mathbf{y} \mid \theta) + \log p(\theta) - \underbrace{\log p(\mathbf{y})}_{\text{constant}}
+$$
+
+Dropping the constant, we get:
+
+$$
+\log p(\theta \mid \mathbf{y}) = \underbrace{\log p(\mathbf{y} \mid \theta)}_{\text{log likelihood}} + \log p(k) + \log p(m) + \sum_j \log p(\delta_j) + \sum_j \log p(\beta_j) + \log p(\sigma)
+$$
+
+We now look at **log likelihood** and the **log priors** separately.
+
+### The Log Likelihood
+
+Prophet assumes a normal error, so the likelihood of each observation is normal around the mean:
+
+$$
+p(y_i \mid \theta) = \frac{1}{\sqrt{2\pi}\,\sigma}\exp\left(-\frac{(y_i - \mu_i)^2}{2\sigma^2}\right)
+\quad\Longrightarrow\quad
+\log p(y_i \mid \theta) = -\tfrac{1}{2}\log(2\pi) - \log\sigma - \frac{(y_i - \mu_i)^2}{2\sigma^2}
+$$
+
+The observations are independent given $\theta$, so the log likelihood is the sum over all $T$ time points. Dropping the constant gives:
+
+$$
+\ell = -T\log\sigma - \frac{1}{2\sigma^2}\sum_{i=1}^T r_i^2 = -T\log\sigma - \frac{\mathbf{r}^T\mathbf{r}}{2\sigma^2}
+$$
+
+where $\mathbf{r}$ is the residual vector $\mathbf{r} = \mathbf{y} - \mathbf{W}\mathbf{w}$.
+
+### The Log Priors
+
+Now let's look at priors. With Prophet, the priors of the parameters are chosen as follows:
+
+| Parameter | Role | Prior | Prior density | Log prior (constants dropped) |
+|---|---|---|---|---|
+| $k$ | Base growth rate | $N(0, 5^2)$ | $\frac{1}{\sqrt{2\pi\cdot 25}}e^{-\frac{k^2}{50}}$ | $-\dfrac{k^2}{50}$ |
+| $m$ | Offset | $N(0, 5^2)$ | $\frac{1}{\sqrt{2\pi\cdot 25}}e^{-\frac{m^2}{50}}$ | $-\dfrac{m^2}{50}$ |
+| $\delta_j$ | Slope change at changepoint $j$ | Laplace$(0, \tau)$ | $\frac{1}{2\tau}e^{-\frac{\lvert\delta_j\rvert}{\tau}}$ | $-\dfrac{\lvert\delta_j\rvert}{\tau}$ |
+| $\beta_j$ | Seasonality and holiday coefficient | $N(0, \sigma_\beta^2)$ | $\frac{1}{\sqrt{2\pi\sigma_\beta^2}}e^{-\frac{\beta_j^2}{2\sigma_\beta^2}}$ | $-\dfrac{\beta_j^2}{2\sigma_\beta^2}$ |
+| $\sigma$ | Noise standard deviation | Half-normal$(0, 0.5)$ | $\frac{2}{\sqrt{2\pi\cdot 0.25}}e^{-\frac{\sigma^2}{0.5}},\ \sigma>0$ | $-2\sigma^2$ |
+
+: Log priors, one parameter at a time {#tbl-log-priors}
+
+Here $\tau$ is changepoint prior scale (default 0.05) and $\sigma_\beta$ is seasonality prior scale (default 10).
+
+Note that the prior on $\delta_j$ is Laplace, which penalizes $|\delta|$ (also known as the lasso penalty). It pushes most changepoints to essentially zero, so the trend bends only where the data insist on it.
+
+### Sampling $\log\sigma$ instead of $\sigma$
+
+There's one more step before we can sum up the log likelihood and log prior terms to get the log posterior. HMC needs every parameter to range $(-\infty, \infty)$, but $\sigma$ is strictly positive. Therefore, we need a change of variable ranging $(-\infty, \infty)$. If we take the log of $\sigma$:
+
+$\eta = \log\sigma$, 
+
+which means: 
+
+$\sigma = e^{\eta}$. 
+
+Since we are sampling from $\eta$, we need to change the prior on $\sigma$ to a prior on $\eta$. Per the change of variables formula, the density transforms as follows:
+
+$$
+p(\eta) = p(\sigma)\left|\frac{d\sigma}{d\eta}\right| = p(\sigma)\,e^{\eta} 
+$$
+
+Taking log, we have:
+$$
+\log p(\eta) = \log p(\sigma) + \eta
+$$
+
+Now we swap in the log prior for $\sigma$ from @tbl-log-priors:
+$$
+\log p(\sigma) = -2\sigma^2 + \text{const}
+$$
+
+So the transformed log prior is:
+$$
+\log p(\eta) = - 2e^{2\eta} + \eta
+$$
+
+Also, we need to replace $\sigma$ in the log likelihood:
+
+$$
+-T\eta - \frac{\mathbf{r}^T\mathbf{r}}{2e^{2\eta}}
+$$
+
+### The Full Log Posterior
+
+Now we add up all the terms for the log posterior, which we denote $J(\theta)$:
+
+$$
+J(\theta) = \log p(\theta \mid y) =
+\underbrace{-T\eta - \frac{\mathbf{r}^T\mathbf{r}}{2e^{2\eta}}}_{\text{likelihood}}
+\underbrace{-\frac{k^2}{50} - \frac{m^2}{50}}_{k,\ m }
+\underbrace{-\frac{1}{\tau}\sum_j|\delta_j|}_{\boldsymbol{\delta}}
+\underbrace{-\frac{\boldsymbol{\beta}^T\boldsymbol{\beta}}{2\sigma_\beta^2}}_{\boldsymbol{\beta}}
+\underbrace{-2e^{2\eta}+\ \eta}_{\sigma}
+$$
+
+
+## Gradient of the Log Posterior
+
+With the log posterior ready, we now proceed to compute its gradient with respect to the parameters $\theta = (k,m,\delta,\beta,\eta)$. The gradient of the log posterior is calculated as the sum of the gradient of the log likelihood and the gradient of the log priors:
+
+$$
+\nabla_\theta \log p(\theta \mid y) = \nabla_\theta \log p(y \mid \theta) + \nabla_\theta \log p(\theta)
+$$
+
+### Gradient of the Log Priors
+
+The gradients of the log priors are straightforward:
+
+| Parameter | Log prior | Prior gradient |
+|---|---|---|
+| $k$ | $-k^2/50$ | $-k/25$ |
+| $m$ | $-m^2/50$ | $-m/25$ |
+| $\delta_j$ | $-\lvert\delta_j\rvert/\tau$ | $-\operatorname{sign}(\delta_j)/\tau$ |
+| $\beta_j$ | $-\beta_j^2/(2\sigma_\beta^2)$ | $-\beta_j/\sigma_\beta^2$ |
+| $\eta$ | $-2e^{2\eta} + \eta$ | $-4e^{2\eta} + 1$ |
+
+### Gradient of the Log Likelihood
+
+The gradient of the log likelihood with respect to $\theta_j$ is computed using the chain rule:
+
+$$
+\frac{\partial \ell}{\partial \theta_j} = \sum_{i=1}^{T} \frac{\partial \ell}{\partial \mu_i}\,\frac{\partial \mu_i}{\partial \theta_j}
+$$
+
+with the first term as:
+
+$\frac{\partial \ell}{\partial \mu_i} = \frac{r_i}{\sigma^2}$ 
+
+The second term, $\frac{\partial \mu_i}{\partial \theta_j}$, is the derivative of the mean function with respect to the parameter $\theta_j$. Since the mean function is linear in the parameters:
+
+| Parameter | $\partial\ell / \partial\mu_i$ | $\partial\mu_i / \partial\theta_j$ | Likelihood gradient | Matrix form |
+|---|---|---|---|---|
+| $k$ | $r_i/\sigma^2$ | $t_i$ | $\frac{1}{\sigma^2}\sum_i r_i\,t_i$ | $\frac{1}{\sigma^2}\,\mathbf{t}^T\mathbf{r}$ |
+| $m$ | $r_i/\sigma^2$ | $1$ | $\frac{1}{\sigma^2}\sum_i r_i$ | $\frac{1}{\sigma^2}\,\mathbf{1}^T\mathbf{r}$ |
+| $\delta_j$ | $r_i/\sigma^2$ | $D_{ij} = A_{ij}(t_i - s_j)$ | $\frac{1}{\sigma^2}\sum_i r_i\,A_{ij}(t_i - s_j)$ | $\frac{1}{\sigma^2}\,\mathbf{D}^T\mathbf{r}$ |
+| $\beta_j$ | $r_i/\sigma^2$ | $X_{ij}$ | $\frac{1}{\sigma^2}\sum_i r_i\,X_{ij}$ | $\frac{1}{\sigma^2}\,\mathbf{X}^T\mathbf{r}$ |
+
+Note that each sum of the table above is a dot product of a column of $\mathbf{W}$ with the residual vector $\mathbf{r}$.
+
+### The Full Gradient 
+
+Stacking the four gradients together gives a single expression for the whole likelihood gradient:
+
+$$
+\nabla_{\mathbf{w}}\ell = \frac{1}{\sigma^2}\mathbf{W}^T\mathbf{r}
+$$
+
+Combining the likelihood gradient with the prior gradients gives $\nabla J$, the gradient of the log posterior $J(\theta)$. It has two blocks. The first, $\nabla_{\mathbf{w}} J$, is the likelihood gradient plus the prior gradients for $k$, $m$, $\boldsymbol{\delta}$ and $\boldsymbol{\beta}$. The second, $\partial J / \partial \eta$, is the derivative of the likelihood with respect to $\eta$, $-T + \mathbf{r}^T\mathbf{r}/e^{2\eta}$, plus the prior gradient $-4e^{2\eta} + 1$:
+
+$$
+\nabla J =
+\begin{pmatrix}
+\nabla_{\mathbf{w}} J \\[4pt] \partial J / \partial \eta
+\end{pmatrix}
+=
+\begin{pmatrix}
+\dfrac{1}{e^{2\eta}}\,\mathbf{W}^T\mathbf{r}
+\;-\;
+\begin{pmatrix} k/25 \\ m/25 \\ \operatorname{sign}(\boldsymbol{\delta})/\tau \\ \boldsymbol{\beta}/\sigma_\beta^2 \end{pmatrix}
+\\[22pt]
+-T + \dfrac{\mathbf{r}^T\mathbf{r}}{e^{2\eta}} - 4e^{2\eta} + 1
+\end{pmatrix}
+$$ {#eq-grad-J}
+
+where $\mathbf{r} = \mathbf{y} - \mathbf{W}\mathbf{w}$.
+
+## Code Implementation
+
+The rest of this walkthrough turns each step above into code. We simulate data with a known answer, build $\mathbf{W}$, code the log posterior and its gradient, sample with HMC, and finally compare the result with Meta's `prophet` package.
+
+### Data Simulation
+
+We simulate two years of daily data with a known answer: a trend that bends at days 250 and 500, a weekly pattern, a holiday effect of $+15$ on 2024-01-01 and 2024-12-31 (days 0 and 365), and normal noise with standard deviation 2. Then we rescale the data the way Prophet does: time to $[0, 1]$, and $y$ divided by its largest absolute value, which we keep as `y_scale` to convert estimates back to the original units later. The `sim` table holds the raw series in the same shape as a typical sales dataset.
+
+| Date | y | DayOfWeek | Holiday |
+|---|--:|--:|--:|
+| 2024-01-01 | 62.07 | 1 | 1 |
+| 2024-01-02 | 43.68 | 2 | 0 |
+| 2024-01-03 | 49.82 | 3 | 0 |
+| 2024-01-04 | 54.18 | 4 | 0 |
+| 2024-01-05 | 50.87 | 5 | 0 |
+
+: First five rows of the simulated data (`sim.head()`) {#tbl-sim-head}
+
+```{python}
+#| eval: false
+#| code-fold: true
+#| code-summary: "Show code: data simulation"
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+n_days = 2 * 365
+ds = pd.date_range("2024-01-01", periods=n_days, freq="D")
+day = np.arange(n_days)
+# Prophet's clock for seasonality
+t_epoch = (ds - pd.Timestamp("1970-01-01")).days.to_numpy().astype(float)  
+
+true_trend = 50 + 0.10 * day + 0.08 * np.maximum(day - 250, 0) - 0.15 * np.maximum(day - 500, 0)
+weekly = 4 * np.sin(2 * np.pi * t_epoch / 7) + 2 * np.cos(2 * np.pi * t_epoch / 7)
+holiday_days = np.array([0, 365])                       # 2024-01-01 and 2024-12-31 (2024 is a leap year)
+holiday = np.where(np.isin(day, holiday_days), 15.0, 0.0)
+y_raw = true_trend + weekly + holiday + rng.normal(0, 2.0, n_days)
+
+# Prophet-style scaling: t to [0, 1], y divided by max|y|
+t = (day - day.min()) / (day.max() - day.min())
+y_scale = np.abs(y_raw).max()
+y = y_raw / y_scale
+T = len(y)
+
+# Putting everything in a dataframe
+sim = pd.DataFrame({
+    "y": y_raw,                                         # like Sales
+    "DayOfWeek": ds.dayofweek + 1,                      # 1 = Monday ... 7 = Sunday
+    "Holiday": np.isin(day, holiday_days).astype(int),  # 1 on the holiday dates, like StateHoliday
+}, index=pd.Index(ds, name="Date"))
+```
+
+### Prophet Matrix Form
+
+Next we build the three blocks of $\mathbf{W}$ from the matrix form above.
+
+**Changepoints.** Following Prophet's default, we place 25 changepoints evenly over the first 80% of the data, on actual data points. `[1:]` drops the first point: a changepoint at $t = 0$ would make its hinge column identical to $\mathbf{t}$. $\mathbf{A}$ marks which changepoints have passed at each time point, and $\mathbf{D}$ turns those indicators into hinges, $D_{ij} = A_{ij}(t_i - s_j)$.
+
+```{python}
+# Changepoints: A (indicators) and D (hinges)
+# Copies Prophet's default rule: 25 changepoints, spread evenly over the first 80% of the data, 
+# placed on actual data points.
+n_changepoints = 25
+hist_size = int(np.floor(0.8 * T))
+cp_index = np.linspace(0,hist_size-1,n_changepoints+1).round().astype(int)[1:]
+s = t[cp_index]
+
+A = (t[:,None] >= s[None,:]).astype(float)  # indicator matrix
+"""
+NumPy follows a rule called broadcasting. When two arrays have different shapes, 
+it lines the shapes up and stretches any axis of length 1 to match the other array. 
+Then it does the comparison cell by cell.
+so if t[:,None] is shape 4x1 and s[None,:] is shape 1x3, 
+A will be shape 4x3, with each row of t compared to each column of s.
+"""
+D = A*(t[:,None] - s[None,:])  # hinge matrix
+```
+
+**Seasonality and holidays.** `fourier()` builds a sine and a cosine column for each harmonic $n = 1, \dots, N$ of a period $P$. We use weekly seasonality ($P = 7$) with $N = 2$, plus one indicator column for the holiday.
+
+```{python}
+# Seasonality and Holidays: X
+def fourier(t, period, order):
+    cols = []
+    for n in range(1, order+1):
+        w = 2 * np.pi * n * t / period
+        cols += [np.sin(w), np.cos(w)]
+    return np.column_stack(cols)
+
+X = np.column_stack([
+    fourier(t_epoch, period=7, order=2),
+    np.isin(day, holiday_days).astype(float)
+    ])  # weekly seasonality and the holiday indicator
+```
+
+**Full design matrix.** Stacking the columns side by side gives $\mathbf{W} = [\mathbf{t}, \mathbf{1}, \mathbf{D}, \mathbf{X}]$. The parameter vector $\theta$ is $\mathbf{w}$ plus $\eta = \log\sigma$, so it has one more entry than $\mathbf{W}$ has columns.
+
+```{python}
+# Full Design Matrix
+W = np.column_stack([t,np.ones(T),D,X])  # trend, intercept, changepoints, seasonality
+n_params = W.shape[1] + 1                            # w plus eta
+print(f"W is {W.shape[0]} x {W.shape[1]}; total parameters: {n_params}")
+```
+
+### Log Posterior and Gradient
+
+These two functions are the full log posterior and its gradient, $\nabla J$ (@eq-grad-J), from the sections above, line by line. `idx_delta` and `idx_beta` mark where the $\boldsymbol{\delta}$'s and $\boldsymbol{\beta}$'s sit inside $\theta = (k, m, \boldsymbol{\delta}, \boldsymbol{\beta}, \eta)$.
+
+```{python}
+tau = 0.05  # changepoint prior scale
+sigma_beta = 10.0 # seasonality prior scale
+
+n_delta, n_beta = D.shape[1], X.shape[1]
+idx_delta = slice(2, 2+n_delta)
+idx_beta = slice(2 + n_delta, 2 + n_delta + n_beta)
+
+def log_posterior(theta,W):
+    w, eta = theta[:-1], theta[-1]
+    k, m = w[0], w[1]
+    delta, beta = w[idx_delta], w[idx_beta]
+    r = y - W @ w
+    sigma2 = np.exp(2 * eta)
+    
+    loglik = -T*eta - (r.T @ r) / (2 * sigma2)
+    logprior = (- k**2 / 50 - m**2 / 50             # k, m ~ N(0, 5^2)
+                - np.abs(delta).sum() / tau         # delta ~ Laplace(0, tau)
+                - beta @ beta / (2 * sigma_beta**2) # beta ~ N(0, sigma_beta^2)
+                - 2 * sigma2                        # sigma ~ Half-normal(0, 0.5)
+                +eta)                               # Jacobian for eta = log(sigma)          
+                        
+    return loglik + logprior
+
+def gradient(theta,W):
+    w, eta = theta[:-1], theta[-1]
+    r = y - W @ w
+    sigma2 = np.exp(2 * eta)
+    
+    grad_w = W.T @ r / sigma2                       # likelihood part: W^T r / sigma^2
+    grad_w[0] -= w[0] / 25                          # prior part: k
+    grad_w[1] -= w[1] / 25                          # prior part: m
+    grad_w[idx_delta] -= np.sign(w[idx_delta]) / tau
+    grad_w[idx_beta] -= w[idx_beta] / sigma_beta**2
+    
+    grad_eta = -T + (r.T @ r) / sigma2 - 4 * sigma2 + 1
+    
+    return np.append(grad_w, grad_eta)
+```
+
+### HMC Algorithm
+
+With the gradient and log posterior functions ready, we can plug them into the HMC algorithm.
+
+![The HMC algorithm, reproduced from Thomas and Tu (2020), Algorithm 2. `Leapfrog` is one leapfrog step. `HMCSampler` below implements this algorithm, and adds a warm-up phase that estimates $\mathbf{M}$.](hmc_algorithm.png){#fig-hmc-algorithm}
+
+The HMC algorithm is created as a class `HMCSampler`. It keeps everything the sampler needs in one place: $\mathbf{W}$, the log posterior and gradient functions, the step size $\varepsilon$, the number of leapfrog steps $L$, and the mass matrix $\mathbf{M}$. The snippets below show one method at a time, and the full class is collapsed at the end of this section.
+
+```python
+class HMCSampler:
+    def __init__(self, W, log_posterior_function, grad_function, n_params, step_size, L, rng):
+        self.W = W
+        self.log_post = log_posterior_function          # function: (theta, W) -> log posterior
+        self.grad = grad_function                       # function: (theta, W) -> gradient
+        self.step_size = step_size                      # Leapfrog step size
+        self.L = L                                      # Leapfrog steps
+        self.rng = rng
+        self.set_mass_matrix(np.eye(n_params))          # start with M = I
+```
+
+**`set_mass_matrix()`** stores $\mathbf{M}$, together with $\mathbf{M}^{-1}$ and its Cholesky factor, which every step needs.
+
+```python
+    def set_mass_matrix(self, M):
+        """Store M, and the inverse and Cholesky factor that every step needs."""
+        self.M = M
+        self.M_inv = np.linalg.inv(M)
+        self.M_chol = np.linalg.cholesky(M)
+```
+
+**`leapfrog_step()`** and **`leapfrogs()`** are one leapfrog step (half momentum, full position, half momentum), and $L$ of them in a row. They are the `Leapfrog` function and the inner loop of @fig-hmc-algorithm.
+
+```python
+    def leapfrog_step(self, position, momentum):
+        """One leapfrog step: half momentum, full position, half momentum."""
+        momentum1 = momentum + 0.5 * self.step_size * self.grad(position, self.W)
+        position1 = position + self.step_size * (self.M_inv @ momentum1)
+        momentum2 = momentum1 + 0.5 * self.step_size * self.grad(position1, self.W)
+        return position1, momentum2
+
+    def leapfrogs(self, position, momentum):
+        """L leapfrog steps in a row."""
+        for _ in range(self.L):
+            position, momentum = self.leapfrog_step(position, momentum)
+        return position, momentum
+```
+
+**`step()`** is one HMC iteration. It draws a momentum $\mathbf{p} \sim N(\mathbf{0}, \mathbf{M})$, runs the leapfrog steps, then accepts or rejects the proposal. Comparing `log_alpha` with the log of a uniform draw accepts with probability $\min(1, \alpha)$.
+
+```python
+    def step(self, theta, lp):
+        """One HMC iteration: draw momentum, run leapfrog, accept or reject."""
+        p = self.M_chol @ self.rng.standard_normal(len(theta))          # p ~ N(0, M)
+        proposal, p_new = self.leapfrogs(theta, p)
+        lp_new = self.log_post(proposal, self.W)
+        log_alpha = (lp_new - 0.5*p_new @ self.M_inv @ p_new) - (lp - 0.5*p @ self.M_inv @ p)
+        if np.log(self.rng.uniform()) < log_alpha:
+            return proposal, lp_new, True
+        return theta, lp, False
+```
+
+**`warmup()`** starts from $\mathbf{M} = \mathbf{I}$ and runs a few rounds. At each round samples of the parameters are drawn and their covariance is calculated. The new covariance is closer to the actual posterior covariance. After a few rounds $\mathbf{M}$ roughly matches the posterior, every direction has roughly the same scale, and `warmup()` switches to a much larger step.
+
+Stan, which Prophet uses for sampling, automates this: its warm-up tunes the step size on every iteration to keep the average acceptance probability near 0.8, and restarts that tuning each time it updates $\mathbf{M}$, while NUTS chooses the number of leapfrog steps on each iteration instead of using a fixed $L$.
+
+```python
+    def warmup(self, theta, n_rounds=3, n_per_round=200):
+        """Re-estimate M from each round's draws. Returns the last position."""
+        lp = self.log_post(theta, self.W)
+        n = len(theta)
+        for _ in range(n_rounds):
+            draws = []
+            for _ in range(n_per_round):
+                theta, lp, _ = self.step(theta, lp)
+                draws.append(theta)
+            S = len(draws)
+            w = S / (S + 5)  # same shrinkage weight as Stan's warm-up
+            Sigma_hat = w * np.cov(np.array(draws), rowvar=False) + 1e-3 * (1 - w) * np.eye(n)
+            self.set_mass_matrix(np.linalg.inv(Sigma_hat))
+            self.step_size = 0.1  # M now roughly matches the posterior: use a larger step
+        return theta
+```
+
+**`hmc()`** samples with $\mathbf{M}$ and $\varepsilon$ held fixed, and returns the draws and the acceptance rate.
+
+```python
+    def hmc(self, theta, n_iter):
+        """Sample with M and the step size held fixed. 
+        Returns the draws and the acceptance rate."""
+        lp = self.log_post(theta, self.W)
+        draws = np.empty((n_iter, len(theta)))
+        n_accept = 0
+        for it in range(n_iter):
+            theta, lp, accepted = self.step(theta, lp)
+            draws[it] = theta
+            n_accept += accepted
+        return draws, n_accept / n_iter
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: full HMCSampler class"
+class HMCSampler:
+    def __init__(self, W, log_posterior_function, grad_function, n_params, step_size, L, rng):
+        self.W = W
+        self.log_post = log_posterior_function          # function: (theta, W) -> log posterior
+        self.grad = grad_function                       # function: (theta, W) -> gradient
+        self.step_size = step_size                      # Leapfrog step size
+        self.L = L                                      # Leapfrog steps
+        self.rng = rng
+        self.set_mass_matrix(np.eye(n_params))          # start with M = I
+
+    def set_mass_matrix(self, M):
+        """Store M, and the inverse and Cholesky factor that every step needs."""
+        self.M = M
+        self.M_inv = np.linalg.inv(M)
+        self.M_chol = np.linalg.cholesky(M)
+
+    def leapfrog_step(self, position, momentum):
+        """One leapfrog step: half momentum, full position, half momentum."""
+        momentum1 = momentum + 0.5 * self.step_size * self.grad(position, self.W)
+        position1 = position + self.step_size * (self.M_inv @ momentum1)
+        momentum2 = momentum1 + 0.5 * self.step_size * self.grad(position1, self.W)
+        return position1, momentum2
+
+    def leapfrogs(self, position, momentum):
+        """L leapfrog steps in a row."""
+        for _ in range(self.L):
+            position, momentum = self.leapfrog_step(position, momentum)
+        return position, momentum
+
+    def step(self, theta, lp):
+        """One HMC iteration: draw momentum, run leapfrog, accept or reject."""
+        p = self.M_chol @ self.rng.standard_normal(len(theta))          # p ~ N(0, M)
+        proposal, p_new = self.leapfrogs(theta, p)
+        lp_new = self.log_post(proposal, self.W)
+        log_alpha = (lp_new - 0.5*p_new @ self.M_inv @ p_new) - (lp - 0.5*p @ self.M_inv @ p)
+        if np.log(self.rng.uniform()) < log_alpha:
+            return proposal, lp_new, True
+        return theta, lp, False
+
+    def warmup(self, theta, n_rounds=3, n_per_round=200):
+        """Re-estimate M from each round's draws. Returns the last position."""
+        lp = self.log_post(theta, self.W)
+        n = len(theta)
+        for _ in range(n_rounds):
+            draws = []
+            for _ in range(n_per_round):
+                theta, lp, _ = self.step(theta, lp)
+                draws.append(theta)
+            S = len(draws)
+            w = S / (S + 5) # same shrinkage weight as Stan's warm-up
+            Sigma_hat = w * np.cov(np.array(draws), rowvar=False) + 1e-3 * (1 - w) * np.eye(n)
+            self.set_mass_matrix(np.linalg.inv(Sigma_hat))
+            self.step_size = 0.1 # M now roughly matches the posterior: use a larger step
+        return theta
+
+    def hmc(self, theta, n_iter):
+        """Sample with M and the step size held fixed. 
+        Returns the draws and the acceptance rate."""
+        lp = self.log_post(theta, self.W)
+        draws = np.empty((n_iter, len(theta)))
+        n_accept = 0
+        for it in range(n_iter):
+            theta, lp, accepted = self.step(theta, lp)
+            draws[it] = theta
+            n_accept += accepted
+        return draws, n_accept / n_iter
+```
+
+### Prophet by HMC
+
+HMC needs a starting point, but it does not have to be the MAP. We use least squares for $\mathbf{w}$, which ignores the priors but is already close to the posterior, and the log of the residual standard deviation for $\eta$.
+
+
+```{python}
+# Run HMC Prophet
+# Starting point: least squares for w, residual sd for eta (no optimization, no priors)
+w_init, *_ = np.linalg.lstsq(W, y, rcond=None)
+r_init = y - W @ w_init
+eta_init = np.log(r_init.std())
+theta_init = np.append(w_init, eta_init)
+
+hmc_sampler = HMCSampler(W=W,
+                         log_posterior_function=log_posterior,
+                         grad_function=gradient,
+                         n_params=n_params,
+                         step_size=5e-4,
+                         L=30,
+                         rng=np.random.default_rng(1))
+
+theta_start = hmc_sampler.warmup(theta_init)
+
+draws, acc = hmc_sampler.hmc(theta_start, n_iter=2500)
+```
+
+## Comparison with Meta's Prophet
+
+Now we fit the same data with the `prophet` package. Prophet takes a DataFrame with exactly two columns, `ds` (dates) and `y` (raw values, which it scales itself), plus a separate holidays table. `make_prophet()` uses the same settings as our model: 25 changepoints over the first 80% of the data, $\tau = 0.05$, weekly seasonality of the same Fourier order as $\mathbf{X}$, no yearly or daily seasonality, and $\sigma_\beta = 10$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: fitting Meta Prophet"
+import logging
+from prophet import Prophet
+
+logging.getLogger("cmdstanpy").disabled = True      # hide Stan's progress messages
+
+# Prophet's input: a DataFrame with columns ds (dates) and y (raw values, Prophet scales them itself)
+df = sim.reset_index().rename(columns={"Date": "ds"})[["ds", "y"]]
+
+# Holidays: one row per occurrence; rows with the same name share one coefficient
+holidays = pd.DataFrame({
+    "holiday": "holiday",
+    "ds": sim.index[sim["Holiday"] == 1],
+    "lower_window": 0,                              # only the day itself is affected
+    "upper_window": 0,
+})
+
+weekly_order = (n_beta - 1) // 2                    # Fourier order used in X: (columns - holiday) / 2
+
+def make_prophet(**kwargs):
+    """Prophet with the same settings as our model."""
+    return Prophet(
+        growth="linear",                    # piecewise linear trend: k, m, delta
+        n_changepoints=n_changepoints,      # 25, same as our changepoint cell
+        changepoint_range=0.8,              # changepoints within the first 80% of the data
+        changepoint_prior_scale=tau,        # Laplace prior scale on delta (0.05)
+        weekly_seasonality=weekly_order,    # same Fourier order as fourier(..., order=...) in X
+        yearly_seasonality=False,
+        daily_seasonality=False,
+        seasonality_prior_scale=sigma_beta, # prior sd of the Fourier betas (10)
+        holidays=holidays,
+        holidays_prior_scale=sigma_beta,    # prior sd of the holiday beta (10)
+        **kwargs,
+    )
+
+# Full posterior with Stan's NUTS sampler (takes a couple of minutes)
+# 4 chains x 1000 iterations; the first half of each chain is warm-up -> 2000 draws
+# seed=123 is passed on to Stan, so the NUTS draws are the same on every run
+m_mcmc = make_prophet(mcmc_samples=1000).fit(df, show_progress=False, seed=123)
+pm = m_mcmc.params                                  # k, m, delta, beta, sigma_obs, trend (scaled units)
+print("Prophet draws:", pm["k"].shape[0])
+```
+
+**Parameters.** Both samplers store their draws in scaled units, so we multiply by `y_scale` to compare against the values used in the simulation. Prophet stores $\sigma$ directly, while our sampler stores $\eta = \log\sigma$. Only the first weekly harmonic was simulated, so the true value of every higher harmonic is 0.
+
+| | Prophet NUTS mean | HMC mean | Prophet NUTS sd | HMC sd |
+|---|--:|--:|--:|--:|
+| k (scaled) | 0.553 | 0.550 | 0.078 | 0.072 |
+| m (scaled) | 0.372 | 0.372 | 0.003 | 0.003 |
+| weekly sin (n=1) | 3.925 | 3.926 | 0.103 | 0.102 |
+| weekly cos (n=1) | 2.022 | 2.023 | 0.102 | 0.106 |
+| weekly sin (n=2) | 0.099 | 0.089 | 0.100 | 0.108 |
+| weekly cos (n=2) | 0.034 | 0.043 | 0.103 | 0.104 |
+| holiday effect | 16.701 | 16.707 | 1.396 | 1.486 |
+| noise sd σ | 1.977 | 1.974 | 0.053 | 0.053 |
+
+: Posterior means and standard deviations from Meta Prophet (NUTS) and HMC Prophet. The weekly, holiday and noise rows are in original units; the true values are 4, 2, 0, 0, 15 and 2. {#tbl-param-comparison}
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: parameter comparison table"
+# 1. Key parameters: Prophet's NUTS draws vs our HMC draws (original units where it makes sense)
+p_beta = pm["beta"] * y_scale                       # (2000, n_beta): sin1, cos1, sin2, cos2, ..., holiday
+o_beta = draws[:, idx_beta] * y_scale               # (2500, n_beta), same order
+
+rows = {
+    "k (scaled)": (pm["k"].ravel(), draws[:, 0]),
+    "m (scaled)": (pm["m"].ravel(), draws[:, 1]),
+}
+for n in range(1, weekly_order + 1):                # every weekly harmonic in X
+    rows[f"weekly sin (n={n})"] = (p_beta[:, 2 * (n - 1)],     o_beta[:, 2 * (n - 1)])
+    rows[f"weekly cos (n={n})"] = (p_beta[:, 2 * (n - 1) + 1], o_beta[:, 2 * (n - 1) + 1])
+rows["holiday effect"] = (p_beta[:, -1], o_beta[:, -1])
+rows["noise sd σ"] = (pm["sigma_obs"].ravel() * y_scale, np.exp(draws[:, -1]) * y_scale)
+
+# true values from the simulation; only n=1 was simulated, so higher harmonics are 0
+truth = {"weekly sin (n=1)": 4.0, "weekly cos (n=1)": 2.0, "holiday effect": 15.0, "noise sd σ": 2.0}
+for n in range(2, weekly_order + 1):
+    truth[f"weekly sin (n={n})"] = truth[f"weekly cos (n={n})"] = 0.0
+
+comparison = pd.DataFrame({
+    "true":              [truth.get(name, np.nan) for name in rows],
+    "Prophet NUTS mean": [a.mean() for a, b in rows.values()],
+    "HMC mean":      [b.mean() for a, b in rows.values()],
+    "Prophet NUTS sd":   [a.std() for a, b in rows.values()],
+    "HMC sd":        [b.std() for a, b in rows.values()],
+}, index=rows.keys()).round(3)
+display(comparison)
+```
+
+**Trend.** Each posterior draw gives one full set of parameters, $k$, $m$ and $\boldsymbol{\delta}$. Plugging them into the trend formula, $k\,\mathbf{t} + m + \mathbf{D}\boldsymbol{\delta}$, gives that draw's trend value on every day. Stacking the draws gives a table with one row per draw and one column per day:
+
+| | day 0 | day 1 | … | day 300 | … | day 729 |
+|---|---|---|---|---|---|---|
+| draw 1 | 50.1 | 50.2 | … | 84.0 | … | 126.3 |
+| draw 2 | 49.8 | 49.9 | … | 84.1 | … | 126.8 |
+| ⋮ | | | | ⋮ | | |
+| draw 2500 | 50.3 | 50.4 | … | 83.9 | … | 125.9 |
+
+: Posterior trend draws, in original units (illustrative values) {#tbl-trend-draws}
+
+Each **row** is one draw's trend line across all 730 days. Each **column** is the posterior distribution of the trend on one day. The bands in the plot come from the columns: for every day, the 5th and 95th percentiles of that day's values give the edges of the 90% band, and the 50th percentile gives the median. That is why the band can be wider on some days than on others.
+
+To examine the difference between the estimated trends by the two estimators, we subtract the true trend value from the estimates and plot the differences:
+
+![Posterior trend from Meta Prophet (NUTS) and HMC Prophet, shown as the difference from the true trend: median and 90% band.](hmc_vs_nuts.png)
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: trend comparison plot"
+# 2. Trend: both posteriors, shown as the difference from the true trend so the bands are visible
+prophet_trend = pm["trend"] * y_scale                                   # (2000, 730), original units
+our_trend = (draws[:, :2 + n_delta] @ W[:, :2 + n_delta].T) * y_scale    # (2500, 730), original units
+
+p_lo, p_med, p_hi = np.percentile(prophet_trend - true_trend, [5, 50, 95], axis=0)
+o_lo, o_med, o_hi = np.percentile(our_trend - true_trend, [5, 50, 95], axis=0)
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.fill_between(day, p_lo, p_hi, color="#f47230", alpha=0.25, label="Meta Prophet 90% band")
+ax.plot(day, p_med, color="#f47230", lw=2, label="Meta Prophet median")
+ax.fill_between(day, o_lo, o_hi, color="#257de0", alpha=0.25, label="HMC Prophet 90% band")
+ax.plot(day, o_med, color="#1b64be", lw=1.5, ls="--", label="HMC Prophet median")
+ax.axhline(0, color="#191919", lw=1, ls=":")
+ax.set_xlabel("Day")
+ax.set_ylabel("Estimated trend − true trend")
+ax.legend(frameon=False, loc="lower left", ncol=2)
+ax.spines[["top", "right"]].set_visible(False)
+fig.tight_layout()
+plt.show()
+```
+
+**Seasonality.** The weekly seasonality works the same way as the trend, over one week instead of two years. Each draw's seasonality coefficients, the first $2N$ entries of $\boldsymbol{\beta}$, plugged into the Fourier terms give that draw's weekly curve:
+
+$$
+s(t) = \sum_{n=1}^{N} \Big( a_n \sin\tfrac{2\pi n t}{7} + b_n \cos\tfrac{2\pi n t}{7} \Big)
+$$
+
+We evaluate each curve on a fine grid over one week, starting on a Monday, and take the 5th, 50th and 95th percentiles at each point. Unlike the trend, the weekly pattern only moves about $\pm 4.5$ units around zero, so it can be plotted directly, with no need to subtract the true pattern.
+
+![Weekly seasonality from Meta Prophet (NUTS) and HMC Prophet: median and 90% band, against the true weekly pattern.](seasonality_comparison.png)
+
+Both samplers recover the true weekly pattern, $4\sin(2\pi t/7) + 2\cos(2\pi t/7)$, and their bands lie on top of each other. The second harmonic adds almost nothing, which matches its coefficients being close to zero in @tbl-param-comparison.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: seasonality comparison plot"
+# 3. Weekly seasonality: each draw's weekly curve, summarized by percentiles at each point of the week
+n_fourier = 2 * weekly_order                        # the sin/cos columns of X (the last column is the holiday)
+t_week = t_epoch[0] + np.linspace(0, 7, 141)        # one week on a fine grid, starting Monday 2024-01-01
+F_week = fourier(t_week, period=7, order=weekly_order)                 # (141, n_fourier)
+
+prophet_week = (pm["beta"][:, :n_fourier] @ F_week.T) * y_scale        # (2000, 141), original units
+our_week = (draws[:, idx_beta][:, :n_fourier] @ F_week.T) * y_scale    # (2500, 141), original units
+true_week = 4 * np.sin(2 * np.pi * t_week / 7) + 2 * np.cos(2 * np.pi * t_week / 7)
+
+p_lo, p_med, p_hi = np.percentile(prophet_week, [5, 50, 95], axis=0)
+o_lo, o_med, o_hi = np.percentile(our_week, [5, 50, 95], axis=0)
+x = t_week - t_week[0]                              # days since Monday
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.fill_between(x, p_lo, p_hi, color="#f47230", alpha=0.25, label="Meta Prophet 90% band")
+ax.plot(x, p_med, color="#f47230", lw=2, label="Meta Prophet median")
+ax.fill_between(x, o_lo, o_hi, color="#257de0", alpha=0.25, label="HMC Prophet 90% band")
+ax.plot(x, o_med, color="#1b64be", lw=1.5, ls="--", label="HMC Prophet median")
+ax.plot(x, true_week, color="#191919", lw=1, ls=":", label="True weekly pattern")
+ax.axhline(0, color="#c2c2c2", lw=1)
+ax.set_xticks(np.arange(8))
+ax.set_xticklabels(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"])
+ax.set_xlabel("Day of week")
+ax.set_ylabel("Weekly seasonality s(t)")
+ax.legend(frameon=False, loc="upper left", fontsize=9)
+ax.spines[["top", "right"]].set_visible(False)
+fig.tight_layout()
+plt.show()
+```
+
+**Full fit.** Putting the pieces back together, each draw gives a full fitted line, the mean $\boldsymbol{\mu} = \mathbf{W}\mathbf{w}$: trend, weekly seasonality and the holiday effect combined. For Meta Prophet, the same line is its stored trend plus $\mathbf{X}\boldsymbol{\beta}$, since its $\mathbf{X}$ matches ours. The plot shows the posterior median of each over the full two years, against the data and the true mean used in the simulation. The uncertainty of each piece is already shown in the plots above, so only the medians are drawn here.
+
+![Full fit from Meta Prophet (NUTS) and HMC Prophet: posterior median of trend + seasonality + holiday, against the data and the true mean.](full_fit_comparison.png)
+
+Both medians follow the true mean closely: the two trend bends at days 250 and 500, the weekly cycle, and the holiday spikes at days 0 and 365. The two lines are almost indistinguishable.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: full fit plot"
+# 4. Full fit: trend + seasonality + holiday, the posterior median of the mean mu = W w
+prophet_mu = (pm["trend"] + pm["beta"] @ X.T) * y_scale     # (2000, 730), original units
+our_mu = (draws[:, :-1] @ W.T) * y_scale                     # (2500, 730), original units
+true_mu = true_trend + weekly + holiday                      # the simulated mean, without noise
+
+fig, ax = plt.subplots(figsize=(9, 4.5))
+ax.scatter(day, y_raw, s=4, color="#c2c2c2", label="Data")
+ax.plot(day, true_mu, color="#191919", lw=1, ls=":", label="True mean")
+ax.plot(day, np.median(prophet_mu, axis=0), color="#f47230", lw=1.2, label="Meta Prophet median")
+ax.plot(day, np.median(our_mu, axis=0), color="#1b64be", lw=1, ls="--", label="HMC Prophet median")
+ax.set_xlabel("Day")
+ax.set_ylabel("y")
+ax.legend(frameon=False, loc="upper left")
+ax.spines[["top", "right"]].set_visible(False)
+fig.tight_layout()
+plt.show()
+```
+
+## References
+
+- M. Betancourt. [A Conceptual Introduction to Hamiltonian Monte Carlo.](https://arxiv.org/abs/1701.02434) arXiv:1701.02434 [stat.ME], 2017.
+- Stan Development Team. [Stan Reference Manual](https://mc-stan.org/docs/reference-manual/), "HMC Algorithm Parameters" (step size and mass matrix adaptation during warm-up).
+- S. J. Taylor and B. Letham. [Forecasting at Scale.](https://www.tandfonline.com/doi/abs/10.1080/00031305.2017.1380080) *The American Statistician*, 72(1):37–45, 2018.
+- Prophet's Stan model, [`prophet.stan`](https://github.com/facebook/prophet/blob/main/python/stan/prophet.stan), in the facebook/prophet repository.
+- S. Thomas and W. Tu. [Learning Hamiltonian Monte Carlo in R.](https://arxiv.org/abs/2006.16194) arXiv:2006.16194v2 [stat.CO], 2020.

@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Ray Wang">
+<meta name="dcterms.date" content="2026-11-26">
+<meta name="description" content="Decomposing a time series into trend, seasonality and holidays.">
+
+<title>Meta Prophet from Scratch - Introduction – Ray Wang</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64ebb001c9d1dfa6b938783d93504fa9.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-5147b5e0683c0cbb752f120b372423d4.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64ebb001c9d1dfa6b938783d93504fa9.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-91d4581e0085c3102df8f061bcc1b593.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-75345df3f4d3b58d42d9632ba1e2b98b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-91d4581e0085c3102df8f061bcc1b593.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/all.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/latex-fontsize.css" rel="stylesheet">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<style>.cell-output-display img { max-width: 100%; height: auto; }</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Ray Wang</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../blog/index.html"> 
+<span class="menu-text">Blog</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../project/index.html"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../portfolio/index.html"> 
+<span class="menu-text">Portfolio</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+    <a href="https://github.com/" title="" class="quarto-navigation-tool px-1" aria-label=""><i class="bi bi-github"></i></a>
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns">
+<div id="title-block-header-title" class="quarto-title page-columns page-full page-layout-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);">
+<h1 class="title">Meta Prophet from Scratch - Introduction</h1>
+    <div class="quarto-categories">
+        <div class="quarto-category">Statistics</div>
+        <div class="quarto-category">Time Series</div>
+        <div class="quarto-category">Forecasting</div>
+        <div class="quarto-category">Prophet</div>
+      </div>
+  </div>
+
+<div>
+  <div id="title-block-title-desc" class="description pt-4">
+    Decomposing a time series into trend, seasonality and holidays.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Ray Wang </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">November 26, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+
+</header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#what-is-prophet" id="toc-what-is-prophet" class="nav-link" data-scroll-target="#what-is-prophet">What is Prophet?</a>
+  <ul class="collapse">
+  <li><a href="#the-trend-function---gt" id="toc-the-trend-function---gt" class="nav-link" data-scroll-target="#the-trend-function---gt">The Trend Function - <span class="math inline">\(g(t)\)</span></a></li>
+  <li><a href="#the-seasonality-function---st" id="toc-the-seasonality-function---st" class="nav-link" data-scroll-target="#the-seasonality-function---st">The Seasonality Function - <span class="math inline">\(s(t)\)</span></a></li>
+  <li><a href="#the-holiday-function---ht" id="toc-the-holiday-function---ht" class="nav-link" data-scroll-target="#the-holiday-function---ht">The Holiday Function - <span class="math inline">\(h(t)\)</span></a></li>
+  <li><a href="#all-three-components-together" id="toc-all-three-components-together" class="nav-link" data-scroll-target="#all-three-components-together">All three components together</a></li>
+  </ul></li>
+  <li><a href="#matrix-formulation" id="toc-matrix-formulation" class="nav-link" data-scroll-target="#matrix-formulation">Matrix formulation</a>
+  <ul class="collapse">
+  <li><a href="#mathbfa-the-changepoint-matrix" id="toc-mathbfa-the-changepoint-matrix" class="nav-link" data-scroll-target="#mathbfa-the-changepoint-matrix"><span class="math inline">\(\mathbf{A}\)</span> — the changepoint matrix</a></li>
+  <li><a href="#mathbfx-the-combined-seasonality-holiday-design-matrix" id="toc-mathbfx-the-combined-seasonality-holiday-design-matrix" class="nav-link" data-scroll-target="#mathbfx-the-combined-seasonality-holiday-design-matrix"><span class="math inline">\(\mathbf{X}\)</span> — the combined seasonality + holiday design matrix</a></li>
+  <li><a href="#adding-more-harmonics" id="toc-adding-more-harmonics" class="nav-link" data-scroll-target="#adding-more-harmonics">Adding more harmonics</a></li>
+  <li><a href="#the-full-assembled-model" id="toc-the-full-assembled-model" class="nav-link" data-scroll-target="#the-full-assembled-model">The full assembled model</a></li>
+  </ul></li>
+  <li><a href="#conclusion" id="toc-conclusion" class="nav-link" data-scroll-target="#conclusion">Conclusion</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+<!-- source: https://github.com/gadenbuie/garrickadenbuie-com/blob/main/_partials/title-block-link-buttons/title-block.html -->
+<!-- 
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title"> 
+-->
+<!-- <header id="title-block-header" class="quarto-title-block default page-columns"> -->
+<!-- <div class="quarto-title page-columns page-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);"> -->
+
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>Prophet is a popular open-source forecasting tool developed by Facebook. It is a decomposition-based model designed to handle time series data with trend, seasonality, and holiday effects, making it suitable for a wide range of applications, from business forecasting to scientific research.</p>
+<p>In this blog, I will go over the decomposition method of Prophet and how to implement it from scratch.</p>
+</section>
+<section id="what-is-prophet" class="level2">
+<h2 class="anchored" data-anchor-id="what-is-prophet">What is Prophet?</h2>
+<p>Prophet decomposes time series data into three components: trend, seasonality, and holidays:</p>
+<p><span class="math display">\[
+y(t) = g(t) + s(t) + h(t) + \epsilon_t
+\]</span></p>
+<p>where <span class="math inline">\(g(t)\)</span> is the trend function. It captures non-periodic changes and identifies points where the time series has abrupt changes in the trend, e.g.&nbsp;if there are several changepoints in the time series, the trend function will be a piecewise linear function or a logistic growth curve;</p>
+<p><span class="math inline">\(s(t)\)</span> is the seasonality function. It captures periodic changes, e.g.&nbsp;daily, weekly, or yearly seasonality, using Fourier series to provide a flexible model of periodic effects;</p>
+<p><span class="math inline">\(h(t)\)</span> is the holiday effect. It captures the effects of irregular events that can affect the time series, e.g.&nbsp;Christmas, New Year, and other holidays;</p>
+<p><span class="math inline">\(\epsilon_t\)</span> is the error term.</p>
+<p>Prophet is similar to a generalized additive model (GAM) that can be used for time series forecasting. Recursive features such as lagged observations are not included. So at its essence, Prophet treats the forecasting problem as a curve-fitting problem. It is inherently different from ARIMA models, which are autoregressive models that use past observations to predict future values.</p>
+<p>The regression form of the Prophet model is:</p>
+<p><span class="math display">\[
+y_t = \mu_t + \epsilon_t
+\]</span></p>
+<p>where <span class="math inline">\(\mu_t = g_t + s_t + h_t\)</span> is the mean function, and <span class="math inline">\(\epsilon_t \sim \mathcal{N}(0, \sigma^2)\)</span> is the error term.</p>
+<section id="the-trend-function---gt" class="level3">
+<h3 class="anchored" data-anchor-id="the-trend-function---gt">The Trend Function - <span class="math inline">\(g(t)\)</span></h3>
+<p>The trend function implements two models:</p>
+<ol type="1">
+<li>Non-linear, saturating growth</li>
+</ol>
+<p>Non-linear, saturating growth accounts for carrying capacity and is useful for modeling growth that slows down as it approaches a maximum limit. This is often modeled using a <a href="https://en.wikipedia.org/wiki/Logistic_function">logistic growth function</a>:</p>
+<p><span class="math display">\[
+g(t) = \frac{C}{1 + \exp\Big(-k\big(t - m\big)\Big)}
+\]</span></p>
+<p>where <span class="math inline">\(C\)</span> is the carrying capacity, <span class="math inline">\(k\)</span> is the growth rate, and <span class="math inline">\(m\)</span> is the midpoint of the growth curve. The growth rate <span class="math inline">\(k\)</span> and offset <span class="math inline">\(m\)</span> are <strong>estimated</strong> from the data, while the carrying capacity <span class="math inline">\(C\)</span> is given.</p>
+<p>To illustrate how the parameters affect the behavior of the logistic growth curve, we can plot the function for different values of C, k, and m.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="logistic_growth.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Logistic growth curves for different values of C, k and m"><img src="logistic_growth.png" class="img-fluid figure-img" alt="Logistic growth curves for different values of C, k and m"></a></p>
+<figcaption>Logistic growth curves for different values of C, k and m</figcaption>
+</figure>
+</div>
+<div id="f5249b97" class="cell" data-execution_count="1">
+<details class="code-fold">
+<summary>Show code: plotting the logistic growth curve</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> logistic_growth(t, C, k, m):</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""g(t) = C / (1 + exp(-k (t - m)))</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co">    C : carrying capacity (upper ceiling)</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co">    k : growth rate (steepness)</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">    m : offset (time of the inflection point, where g = C/2)</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> C <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>k <span class="op">*</span> (t <span class="op">-</span> m)))</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> np.linspace(<span class="dv">0</span>, <span class="dv">100</span>, <span class="dv">500</span>)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>C, k, m <span class="op">=</span> <span class="dv">10</span>, <span class="fl">0.15</span>, <span class="dv">50</span>  <span class="co"># baseline parameters</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">3</span>, figsize<span class="op">=</span>(<span class="dv">15</span>, <span class="dv">4</span>), sharey<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co"># Vary C (carrying capacity)</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> C_i <span class="kw">in</span> [<span class="dv">5</span>, <span class="dv">10</span>, <span class="dv">15</span>]:</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">0</span>].plot(t, logistic_growth(t, C_i, k, m), label<span class="op">=</span><span class="ss">f"C = </span><span class="sc">{</span>C_i<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"Carrying capacity C"</span>)</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co"># Vary k (growth rate)</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> k_i <span class="kw">in</span> [<span class="fl">0.05</span>, <span class="fl">0.15</span>, <span class="fl">0.5</span>]:</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">1</span>].plot(t, logistic_growth(t, C, k_i, m), label<span class="op">=</span><span class="ss">f"k = </span><span class="sc">{</span>k_i<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"Varying growth rate k"</span>)</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co"># Vary m (inflection point)</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> m_i <span class="kw">in</span> [<span class="dv">30</span>, <span class="dv">50</span>, <span class="dv">70</span>]:</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">2</span>].plot(t, logistic_growth(t, C, k, m_i), label<span class="op">=</span><span class="ss">f"m = </span><span class="sc">{</span>m_i<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">2</span>].set_title(<span class="st">"Varying offset m"</span>)</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax <span class="kw">in</span> axes:</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    ax.axvline(m, color<span class="op">=</span><span class="st">"gray"</span>, ls<span class="op">=</span><span class="st">":"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    ax.set_xlabel(<span class="st">"t"</span>)</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    ax.legend(frameon<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_ylabel(<span class="st">"g(t)"</span>)</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>fig.suptitle(<span class="vs">r"Logistic growth: </span><span class="dv">$</span><span class="vs">g</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> = </span><span class="dv">\d</span><span class="vs">frac{C}{1 </span><span class="op">+</span><span class="vs"> e</span><span class="dv">^</span><span class="vs">{-k</span><span class="kw">(</span><span class="vs">t - m</span><span class="kw">)</span><span class="vs">}}</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>Now we see C determines the upper limit of the growth, k controls how fast the growth occurs, and m shifts the halfway point of the growth curve along the time axis.</p>
+<p>In Prophet, the capacity can vary over time as <span class="math inline">\(C(t)\)</span>, and the growth rate and offset are adjusted at changepoints, allowing for more complex growth patterns:</p>
+<p><span class="math display">\[
+g(t) = \frac{C(t)}{1 + \exp\Big(-\big(k + \mathbf{a}(t)^\top \boldsymbol{\delta}\big)\big(t - (m + \mathbf{a}(t)^\top \boldsymbol{\gamma})\big)\Big)}
+\]</span></p>
+<p>where <span class="math inline">\(\mathbf{a}(t)\)</span> is the indicator vector for the changepoints, with <span class="math inline">\(a_j(t) = 1(t \geq s_j)\)</span>: it switches on the effect of the <span class="math inline">\(j\)</span>-th changepoint at time <span class="math inline">\(s_j\)</span>.</p>
+<p>The parameters <span class="math inline">\(\boldsymbol{\delta}\)</span> and <span class="math inline">\(\boldsymbol{\gamma}\)</span> are the adjustments to the growth rate and offset, respectively, at each changepoint. If there are <span class="math inline">\(J\)</span> changepoints at times <span class="math inline">\(s_1, s_2, \ldots, s_J\)</span>, then <span class="math inline">\(\boldsymbol{\delta} = (\delta_1, \delta_2, \ldots, \delta_J)^\top\)</span>, and <span class="math inline">\(\delta_j\)</span> says how much the growth rate changes at changepoint <span class="math inline">\(s_j\)</span>. Similarly, <span class="math inline">\(\boldsymbol{\gamma} = (\gamma_1, \gamma_2, \ldots, \gamma_J)^\top\)</span>, and <span class="math inline">\(\gamma_j\)</span> says how much the offset changes at changepoint <span class="math inline">\(s_j\)</span>.</p>
+<p>An important note is that the adjustments are cumulative, meaning that the growth rate and offset at time <span class="math inline">\(t\)</span> are affected by all changepoints that have occurred up to that time.</p>
+<div id="tbl-cumulative-rate" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-cumulative-rate-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Cumulative rate at each segment, from <span class="math inline">\(\mathbf{a}(t)^\top\boldsymbol{\delta}\)</span>
+</figcaption>
+<div aria-describedby="tbl-cumulative-rate-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Segment</th>
+<th><span class="math inline">\(\mathbf{a}(t)\)</span></th>
+<th>Rate, cumulative</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(t &lt; 5\)</span></td>
+<td><span class="math inline">\((0,0,0)\)</span></td>
+<td><span class="math inline">\(k = 1.0\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(5 \le t &lt; 10\)</span></td>
+<td><span class="math inline">\((1,0,0)\)</span></td>
+<td><span class="math inline">\(k+\delta_1 = 1.5\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(10 \le t &lt; 15\)</span></td>
+<td><span class="math inline">\((1,1,0)\)</span></td>
+<td><span class="math inline">\(k+\delta_1+\delta_2 = 1.3\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(t \ge 15\)</span></td>
+<td><span class="math inline">\((1,1,1)\)</span></td>
+<td><span class="math inline">\(k+\delta_1+\delta_2+\delta_3 = 1.6\)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>In practice, <span class="math inline">\(\boldsymbol{\delta}\)</span> is estimated, but <span class="math inline">\(\boldsymbol{\gamma}\)</span> is not. Instead, each <span class="math inline">\(\gamma_j\)</span> is computed from <span class="math inline">\(\boldsymbol{\delta}\)</span> and the changepoint locations so that the trend stays continuous at every changepoint. For logistic growth this is done one changepoint at a time, since each <span class="math inline">\(\gamma_j\)</span> depends on the adjustments before it.</p>
+<ol start="2" type="1">
+<li>Linear Trend with Changepoints</li>
+</ol>
+<p>The linear trend model is a piecewise linear function that allows for abrupt changes in the trend at specified changepoints, without being subjected to a saturating growth limit. The linear trend function is defined as:</p>
+<p><span class="math display">\[
+g(t) = \big(k + \mathbf{a}(t)^\top \boldsymbol{\delta}\big)\, t + \big(m + \mathbf{a}(t)^\top \boldsymbol{\gamma}\big)
+\]</span></p>
+<p>The base rate <span class="math inline">\(k\)</span>, base offset <span class="math inline">\(m\)</span>, and rate adjustments <span class="math inline">\(\boldsymbol{\delta}\)</span> are <strong>estimated</strong> from the data. The indicator vector <span class="math inline">\(\mathbf{a}(t)\)</span> is <strong>given</strong>: it is built from the changepoint locations, which are either placed automatically or supplied by you. The offset adjustments <span class="math inline">\(\boldsymbol{\gamma}\)</span> are neither: they are <strong>computed</strong> from <span class="math inline">\(\boldsymbol{\delta}\)</span> as <span class="math inline">\(\gamma_j = -s_j \delta_j\)</span> so that the trend stays continuous.</p>
+<p>To draw a parallel with simple linear regression, <span class="math inline">\(y = \text{slope} \cdot x + \text{intercept}\)</span>, we can treat the slope as <span class="math inline">\(k + \mathbf{a}(t)^\top \boldsymbol{\delta}\)</span>, which accounts for all rate changes up to time <span class="math inline">\(t\)</span>, and the intercept as <span class="math inline">\(m + \mathbf{a}(t)^\top \boldsymbol{\gamma}\)</span>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="piecewise_linear.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Piecewise linear trend with changepoints at t = 5, 10, 15"><img src="piecewise_linear.png" class="img-fluid figure-img" alt="Piecewise linear trend with changepoints at t = 5, 10, 15"></a></p>
+<figcaption>Piecewise linear trend with changepoints at t = 5, 10, 15</figcaption>
+</figure>
+</div>
+<div id="31cf4ac9" class="cell" data-execution_count="2">
+<details class="code-fold">
+<summary>Show code: plotting the piecewise linear trend</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> linear_trend(t, k, m, changepoints, delta):</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""g(t) = (k + a(t)^T delta) * t + (m + a(t)^T gamma), with gamma_j = -s_j * delta_j</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">    to ensure continuity at changepoints.</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">    t : array of time points (n,)</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">    k : base growth rate (scalar)</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">    m : base offset (scalar)</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">    changepoints : array of changepoint times (J,)</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">    A: indicator matrix for changepoints, shape (n, J)</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">                        cp=5    cp=10   cp=15</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">        t =  0.00   →   [ False,  False,  False ]</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">        t =  6.00   →   [ True,   False,  False ]</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">        t = 12.00   →   [ True,   True,   False ]</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="co">        t = 18.00   →   [ True,   True,   True  ]</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co">    A @ delta means the matrix multiplication where each row of A is multiplied by the delta vector, resulting in a vector of cumulative rate adjustments at each time point t. </span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    A <span class="op">=</span> (t[:, <span class="va">None</span>] <span class="op">&gt;=</span> changepoints[<span class="va">None</span>, :]).astype(<span class="bu">float</span>)  <span class="co"># a(t), shape (n, J)</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    gamma <span class="op">=</span> <span class="op">-</span>changepoints <span class="op">*</span> delta                             <span class="co"># keeps g(t) continuous</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (k <span class="op">+</span> A <span class="op">@</span> delta) <span class="op">*</span> t <span class="op">+</span> (m <span class="op">+</span> A <span class="op">@</span> gamma)</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> np.linspace(<span class="dv">0</span>, <span class="dv">20</span>, <span class="dv">1000</span>)</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>k, m <span class="op">=</span> <span class="fl">1.0</span>, <span class="fl">0.0</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> np.array([<span class="fl">5.0</span>, <span class="fl">10.0</span>, <span class="fl">15.0</span>])      <span class="co"># changepoints s_j</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>delta <span class="op">=</span> np.array([<span class="fl">0.5</span>, <span class="op">-</span><span class="fl">0.2</span>, <span class="fl">0.3</span>])   <span class="co"># rate adjustments (same as the table)</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">4.5</span>))</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>ax.plot(t, linear_trend(t, k, m, s, delta), lw<span class="op">=</span><span class="dv">2</span>)</span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> s_j <span class="kw">in</span> s:</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    ax.axvline(s_j, color<span class="op">=</span><span class="st">"gray"</span>, ls<span class="op">=</span><span class="st">":"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="co"># Label the slope of each segment</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>rates <span class="op">=</span> k <span class="op">+</span> np.concatenate([[<span class="dv">0</span>], np.cumsum(delta)])   <span class="co"># 1.0, 1.5, 1.3, 1.6</span></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>bounds <span class="op">=</span> np.concatenate([[<span class="dv">0</span>], s, [<span class="dv">20</span>]])</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> r, lo, hi <span class="kw">in</span> <span class="bu">zip</span>(rates, bounds[:<span class="op">-</span><span class="dv">1</span>], bounds[<span class="dv">1</span>:]):</span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>    mid <span class="op">=</span> (lo <span class="op">+</span> hi) <span class="op">/</span> <span class="dv">2</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    g_mid <span class="op">=</span> linear_trend(np.array([mid]), k, m, s, delta)[<span class="dv">0</span>]</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>    ax.annotate(<span class="ss">f"slope = </span><span class="sc">{</span>r<span class="sc">:.1f}</span><span class="ss">"</span>, (mid, g_mid),</span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>                xytext<span class="op">=</span>(<span class="op">-</span><span class="dv">10</span>, <span class="dv">12</span>), textcoords<span class="op">=</span><span class="st">"offset points"</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"t"</span>)</span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"g(t)"</span>)</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="vs">r"Piecewise linear trend: </span><span class="dv">$</span><span class="vs">g</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> = </span><span class="kw">(</span><span class="vs">k </span><span class="op">+</span><span class="vs"> </span><span class="dv">\m</span><span class="vs">athbf{a}</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">^</span><span class="ch">\t</span><span class="vs">op</span><span class="dv">\d</span><span class="vs">elta</span><span class="kw">)</span><span class="ch">\,</span><span class="vs">t </span><span class="op">+</span><span class="vs"> </span><span class="kw">(</span><span class="vs">m </span><span class="op">+</span><span class="vs"> </span><span class="dv">\m</span><span class="vs">athbf{a}</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">^</span><span class="ch">\t</span><span class="vs">op</span><span class="er">\</span><span class="vs">gamma</span><span class="kw">)</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>In practice, the changepoints can be specified by the user or automatically selected by Prophet. By default, Prophet places 25 candidate changepoints evenly over the first 80% of the history, and a sparse prior on <span class="math inline">\(\boldsymbol{\delta}\)</span> shrinks most of their adjustments to near zero.</p>
+</section>
+<section id="the-seasonality-function---st" class="level3">
+<h3 class="anchored" data-anchor-id="the-seasonality-function---st">The Seasonality Function - <span class="math inline">\(s(t)\)</span></h3>
+<p>Business time series often exhibit periodic patterns, such as daily, weekly, or yearly seasonality. Prophet models these periodic effects using Fourier series, which allows for a flexible representation of complex seasonal patterns. The seasonality function is defined as:</p>
+<p><span class="math display">\[
+s(t) = \sum_{n=1}^{N} \left( a_n \cos\!\left(\frac{2\pi n t}{P}\right) + b_n \sin\!\left(\frac{2\pi n t}{P}\right) \right)
+\]</span></p>
+<p>where <span class="math inline">\(P\)</span> is the period of the seasonality (e.g., 365.25 for yearly seasonality, 7 for weekly seasonality), and <span class="math inline">\(N\)</span> is the number of Fourier terms used to model the seasonality, <span class="math inline">\(a_n\)</span> and <span class="math inline">\(b_n\)</span> are the Fourier coefficients that are estimated from the data. The more Fourier terms we use (i.e., the larger <span class="math inline">\(N\)</span> is), the more complex the seasonal pattern we can capture.</p>
+<p>An intuitive way to think of the formula is to consider each <span class="math inline">\(a_n\cos(\cdot)\)</span> + <span class="math inline">\(b_n\sin(\cdot)\)</span> pair as a reusable building block, contributing to the seasonal component at different frequencies. Each building block has two parameters, <span class="math inline">\(a_n\)</span> and <span class="math inline">\(b_n\)</span>. The more building blocks we use (i.e., the larger <span class="math inline">\(N\)</span> is), the more complex the seasonal pattern we can capture.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="seasonality.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Fourier building blocks (top) and their sum, the seasonal component s(t) (bottom)"><img src="seasonality.png" class="img-fluid figure-img" alt="Fourier building blocks (top) and their sum, the seasonal component s(t) (bottom)"></a></p>
+<figcaption>Fourier building blocks (top) and their sum, the seasonal component s(t) (bottom)</figcaption>
+</figure>
+</div>
+<p>Here’s an example of how the seasonality function can be implemented in Python:</p>
+<div id="4f804fdf" class="cell" data-execution_count="3">
+<details class="code-fold">
+<summary>Show code: plotting the seasonality function</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fourier_term(t, n, P, a_n, b_n):</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""One building block: a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)"""</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> n <span class="op">*</span> t <span class="op">/</span> P</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> a_n <span class="op">*</span> np.cos(x) <span class="op">+</span> b_n <span class="op">*</span> np.sin(x)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> seasonality(t, P, a, b):</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""s(t) = sum_{n=1}^{N} [a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)]"""</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">sum</span>(fourier_term(t, n, P, a_n, b_n)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>               <span class="cf">for</span> n, (a_n, b_n) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(a, b), start<span class="op">=</span><span class="dv">1</span>))</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>P <span class="op">=</span> <span class="fl">365.25</span>                          <span class="co"># yearly seasonality (t in days)</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>n_cycles <span class="op">=</span> <span class="dv">4</span>                        <span class="co"># how many full periods to show</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> np.linspace(<span class="dv">0</span>, n_cycles <span class="op">*</span> P, <span class="dv">4000</span>)</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>a <span class="op">=</span> np.array([<span class="fl">1.0</span>, <span class="op">-</span><span class="fl">0.4</span>, <span class="fl">0.2</span>])      <span class="co"># cosine coefficients a_1..a_N</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>b <span class="op">=</span> np.array([<span class="fl">0.5</span>, <span class="fl">0.3</span>, <span class="op">-</span><span class="fl">0.25</span>])     <span class="co"># sine coefficients b_1..b_N  (N = 3)</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">2</span>, <span class="dv">1</span>, figsize<span class="op">=</span>(<span class="dv">13</span>, <span class="fl">6.5</span>), sharex<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co"># Top: each building block on its own</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> n, (a_n, b_n) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(a, b), start<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">0</span>].plot(t, fourier_term(t, n, P, a_n, b_n), lw<span class="op">=</span><span class="fl">1.5</span>,</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>                 label<span class="op">=</span><span class="ss">f"n = </span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">  (period = P/</span><span class="sc">{</span>n<span class="sc">}</span><span class="ss">)"</span> <span class="cf">if</span> n <span class="op">&gt;</span> <span class="dv">1</span> <span class="cf">else</span> <span class="st">"n = 1  (period = P)"</span>)</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="vs">r"Building blocks: </span><span class="dv">$</span><span class="vs">a_n</span><span class="er">\</span><span class="vs">cos</span><span class="kw">(</span><span class="vs">2</span><span class="er">\</span><span class="vs">pi n t/P</span><span class="kw">)</span><span class="vs"> </span><span class="op">+</span><span class="vs"> b_n</span><span class="dv">\s</span><span class="vs">in</span><span class="kw">(</span><span class="vs">2</span><span class="er">\</span><span class="vs">pi n t/P</span><span class="kw">)</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].legend(frameon<span class="op">=</span><span class="va">False</span>, loc<span class="op">=</span><span class="st">"upper right"</span>, fontsize<span class="op">=</span><span class="dv">9</span>)</span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a><span class="co"># Bottom: their sum is the seasonal component</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].plot(t, seasonality(t, P, a, b), color<span class="op">=</span><span class="st">"black"</span>, lw<span class="op">=</span><span class="dv">2</span>)</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="vs">rf"Sum of the blocks: </span><span class="dv">$</span><span class="vs">s</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">$</span><span class="vs"> with </span><span class="dv">$</span><span class="vs">N = </span><span class="sc">{</span><span class="bu">len</span>(a)<span class="sc">}</span><span class="dv">$</span><span class="vs">, repeating every </span><span class="dv">$</span><span class="vs">P = </span><span class="sc">{</span>P<span class="sc">}</span><span class="dv">$</span><span class="vs"> days"</span>)</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax <span class="kw">in</span> axes:</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>    ax.axhline(<span class="dv">0</span>, color<span class="op">=</span><span class="st">"gray"</span>, lw<span class="op">=</span><span class="fl">0.8</span>)</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> c <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, n_cycles):    <span class="co"># mark the end of each full period</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>        ax.axvline(c <span class="op">*</span> P, color<span class="op">=</span><span class="st">"gray"</span>, ls<span class="op">=</span><span class="st">":"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    ax.set_ylabel(<span class="st">"value"</span>)</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_xticks(np.arange(n_cycles <span class="op">+</span> <span class="dv">1</span>) <span class="op">*</span> P)</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_xticklabels([<span class="ss">f"</span><span class="sc">{</span>c<span class="sc">}</span><span class="ss">P</span><span class="ch">\n</span><span class="ss">(</span><span class="sc">{</span>c <span class="op">*</span> P<span class="sc">:.0f}</span><span class="ss"> d)"</span> <span class="cf">if</span> c <span class="cf">else</span> <span class="st">"0"</span> <span class="cf">for</span> c <span class="kw">in</span> <span class="bu">range</span>(n_cycles <span class="op">+</span> <span class="dv">1</span>)])</span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_xlabel(<span class="st">"t (days)"</span>)</span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="the-holiday-function---ht" class="level3">
+<h3 class="anchored" data-anchor-id="the-holiday-function---ht">The Holiday Function - <span class="math inline">\(h(t)\)</span></h3>
+<p>The holiday function, as its name suggests, captures the effects of holidays and special events on the time series. It is the most straightforward of the three components as it is represented as a set of indicator variables for each holiday, allowing the model to account for the impact of these events on the observed values.</p>
+<p>The holiday function uses one-hot encoding for each holiday. For each holiday <span class="math inline">\(i\)</span>, <span class="math inline">\(D_i\)</span> is the set of past and future dates for that holiday.</p>
+<p>Define <span class="math inline">\(Z(t)\)</span> as a row vector of indicator variables, one per holiday, where <span class="math inline">\(Z_{i}(t) = 1\)</span> if <span class="math inline">\(t \in D_i\)</span> and <span class="math inline">\(0\)</span> otherwise, while also assigning each holiday a parameter <span class="math inline">\(\kappa_i\)</span> that represents the effect of that holiday on the time series: <span class="math display">\[
+Z(t) = [1(t \in D_1), 1(t \in D_2), \ldots, 1(t \in D_L)]
+\]</span></p>
+<p>The holiday effect is then modeled as:</p>
+<p><span class="math display">\[
+h(t) = \sum_{i=1}^{L} \kappa_i\, Z_i(t)
+\]</span></p>
+<p>where <span class="math inline">\(\kappa_i\)</span> is estimated from the data, and <span class="math inline">\(Z_i(t)\)</span> is given: it is built directly from the holiday dates <span class="math inline">\(D_i\)</span> you supply.</p>
+<p>To make this concrete, take three years of daily data, with <span class="math inline">\(t\)</span> counting days from the start, and <span class="math inline">\(L = 3\)</span> holidays. Each <span class="math inline">\(D_i\)</span> holds that holiday’s day in every year:</p>
+<p><span class="math display">\[
+\begin{aligned}
+D_1 &amp;= \{184,\ 549,\ 914\} &amp;&amp; \text{July 4 in years 1, 2, 3} \\
+D_2 &amp;= \{330,\ 695,\ 1060\} &amp;&amp; \text{Black Friday} \\
+D_3 &amp;= \{358,\ 723,\ 1088\} &amp;&amp; \text{Christmas}
+\end{aligned}
+\]</span></p>
+<p>with holiday effects <span class="math inline">\(\boldsymbol{\kappa} = (\kappa_1, \kappa_2, \kappa_3)^\top = (12,\ 30,\ -20)^\top\)</span>.</p>
+<p>Stacking the row vectors <span class="math inline">\(Z(t)\)</span> for every day gives a matrix <span class="math inline">\(\mathbf{Z}\)</span>, with one row per time point and one column per holiday. A row is all zeros on an ordinary day and has a single 1 on a holiday. Multiplying by <span class="math inline">\(\boldsymbol{\kappa}\)</span> then picks out each holiday’s effect on its own days and gives zero everywhere else:</p>
+<div id="tbl-holiday-effect" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-holiday-effect-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2: Rows of <span class="math inline">\(\mathbf{Z}\)</span> and the resulting holiday effect <span class="math inline">\(h(t)\)</span>
+</figcaption>
+<div aria-describedby="tbl-holiday-effect-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><span class="math inline">\(t\)</span></th>
+<th style="text-align: center;">July 4</th>
+<th style="text-align: center;">Black Friday</th>
+<th style="text-align: center;">Christmas</th>
+<th><span class="math inline">\(h(t) = Z(t)\,\boldsymbol{\kappa}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>183</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td><span class="math inline">\(0\)</span></td>
+</tr>
+<tr class="even">
+<td>184</td>
+<td style="text-align: center;"><strong>1</strong></td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td><span class="math inline">\(12\)</span> (July 4)</td>
+</tr>
+<tr class="odd">
+<td>185</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td><span class="math inline">\(0\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(\vdots\)</span></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>330</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;"><strong>1</strong></td>
+<td style="text-align: center;">0</td>
+<td><span class="math inline">\(30\)</span> (Black Friday)</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(\vdots\)</span></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;"></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>358</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;"><strong>1</strong></td>
+<td><span class="math inline">\(-20\)</span> (Christmas)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="all-three-components-together" class="level3">
+<h3 class="anchored" data-anchor-id="all-three-components-together">All three components together</h3>
+<p>We now show how the three components can be combined to form the complete Prophet model.</p>
+<div id="b58b6d99" class="cell" data-execution_count="4">
+<details class="code-fold">
+<summary>Show code: combining trend, seasonality and holidays</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># The three components</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> linear_trend(t, k, m, changepoints, delta):</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co">    g(t) = (k + a(t)^T delta) t + (m + a(t)^T gamma)</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="co">    gamma_j = -s_j delta_j to ensure continuity at changepoints</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="co">    A: indicator matrix, shape (len(t), J). With changepoints at day 365 and 730:</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="co">                  cp=365   cp=730</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="co">    t =   0   →   [ 0,       0 ]</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="co">    t = 400   →   [ 1,       0 ]</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="co">    t = 800   →   [ 1,       1 ]</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="co">    ...                (1095 rows)</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    A <span class="op">=</span> (t[:, <span class="va">None</span>] <span class="op">&gt;=</span> changepoints[<span class="va">None</span>, :]).astype(<span class="bu">float</span>)  <span class="co"># indicator matrix for changepoints</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    gamma <span class="op">=</span> <span class="op">-</span>changepoints <span class="op">*</span> delta</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (k <span class="op">+</span> A <span class="op">@</span> delta) <span class="op">*</span> t <span class="op">+</span> (m <span class="op">+</span> A <span class="op">@</span> gamma)</span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> seasonality(t, P, a, b):</span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""s(t) = sum_{n=1}^{N} [a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)]"""</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>    n <span class="op">=</span> np.arange(<span class="dv">1</span>, <span class="bu">len</span>(a) <span class="op">+</span> <span class="dv">1</span>)  <span class="co"># harmonics 1 to N</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="dv">2</span> <span class="op">*</span> np.pi <span class="op">*</span> np.outer(t, n) <span class="op">/</span> P</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>    <span class="co"># x has shape (len(t), N): each row is a time point t, each column a Fourier term n.</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>    <span class="co"># a * np.cos(x) is element-wise with broadcasting, not matrix multiplication.</span></span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>    <span class="co"># a, as NumPy sees it:</span></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>    <span class="co"># [[a₁, a₂, a₃],   ← row for t₀</span></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>    <span class="co">#  [a₁, a₂, a₃],   ← row for t₁</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    <span class="co">#  [a₁, a₂, a₃],   ← row for t₂</span></span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>    <span class="co">#  ...             (1095 rows)</span></span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>    <span class="co">#  [a₁, a₂, a₃]]</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>    s_t <span class="op">=</span> np.<span class="bu">sum</span>(a <span class="op">*</span> np.cos(x) <span class="op">+</span> b <span class="op">*</span> np.sin(x), axis<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> s_t</span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> holidays(t, holiday_dates, kappa):</span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""</span></span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a><span class="co">    h(t) = sum_i kappa_i Z_i(t), where Z_i(t) = 1(t in D_i)</span></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a><span class="co">    holiday_dates holds one set of dates D_i per holiday, e.g.</span></span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a><span class="co">    D[0] = [184, 549, 914]     ← July 4 in years 1, 2, 3   (this is D_1)</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a><span class="co">    D[1] = [330, 695, 1060]    ← Black Friday              (D_2)</span></span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a><span class="co">    D[2] = [358, 723, 1088]    ← Christmas                 (D_3)</span></span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a><span class="co">    kappa is the vector of holiday effects, e.g. kappa = [12, 30, -20]</span></span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a><span class="co">    for July 4, Black Friday, and Christmas, respectively.</span></span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>    <span class="co"># np.column_stack stacks the 1-D indicator arrays as columns of a 2-D matrix Z:</span></span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>    <span class="co"># each row is a time point t, each column a holiday, and Z[t, i] = 1 if t is in D_i:</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>    <span class="co">#               July 4   Black Fri   Christmas</span></span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>    <span class="co"># t = 183   →  [  0,        0,          0     ]</span></span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>    <span class="co"># t = 184   →  [  1,        0,          0     ]   ← July 4</span></span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>    <span class="co"># t = 185   →  [  0,        0,          0     ]</span></span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a>    <span class="co"># ...</span></span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>    <span class="co"># t = 330   →  [  0,        1,          0     ]   ← Black Friday</span></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>    <span class="co"># ...</span></span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>    <span class="co"># t = 358   →  [  0,        0,          1     ]   ← Christmas</span></span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>    Z <span class="op">=</span> np.column_stack([np.isin(t, D_i) <span class="cf">for</span> D_i <span class="kw">in</span> holiday_dates]).astype(<span class="bu">float</span>)</span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Z <span class="op">@</span> kappa</span>
+<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a><span class="co"># ---------- simulate 3 years of daily data ----------</span></span>
+<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">42</span>)</span>
+<span id="cb4-64"><a href="#cb4-64" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> np.arange(<span class="dv">3</span> <span class="op">*</span> <span class="dv">365</span>)                           <span class="co"># day index</span></span>
+<span id="cb4-65"><a href="#cb4-65" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-66"><a href="#cb4-66" aria-hidden="true" tabindex="-1"></a><span class="co"># Trend: base rate 0.03/day, changepoints at the start of year 2 and 3</span></span>
+<span id="cb4-67"><a href="#cb4-67" aria-hidden="true" tabindex="-1"></a>g <span class="op">=</span> linear_trend(t, k<span class="op">=</span><span class="fl">0.03</span>, m<span class="op">=</span><span class="fl">100.0</span>,</span>
+<span id="cb4-68"><a href="#cb4-68" aria-hidden="true" tabindex="-1"></a>                 changepoints<span class="op">=</span>np.array([<span class="fl">365.0</span>, <span class="fl">730.0</span>]),</span>
+<span id="cb4-69"><a href="#cb4-69" aria-hidden="true" tabindex="-1"></a>                 delta<span class="op">=</span>np.array([<span class="fl">0.02</span>, <span class="op">-</span><span class="fl">0.035</span>]))</span>
+<span id="cb4-70"><a href="#cb4-70" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-71"><a href="#cb4-71" aria-hidden="true" tabindex="-1"></a><span class="co"># Seasonality: yearly (P = 365.25, N = 3) + weekly (P = 7, N = 2)</span></span>
+<span id="cb4-72"><a href="#cb4-72" aria-hidden="true" tabindex="-1"></a>s_yearly <span class="op">=</span> seasonality(t, <span class="fl">365.25</span>, a<span class="op">=</span>np.array([<span class="op">-</span><span class="fl">8.0</span>, <span class="fl">2.0</span>, <span class="fl">1.0</span>]), b<span class="op">=</span>np.array([<span class="fl">4.0</span>, <span class="op">-</span><span class="fl">1.5</span>, <span class="fl">0.8</span>]))</span>
+<span id="cb4-73"><a href="#cb4-73" aria-hidden="true" tabindex="-1"></a>s_weekly <span class="op">=</span> seasonality(t, <span class="fl">7.0</span>,    a<span class="op">=</span>np.array([<span class="fl">2.0</span>, <span class="fl">0.5</span>]),       b<span class="op">=</span>np.array([<span class="fl">1.5</span>, <span class="op">-</span><span class="fl">0.5</span>]))</span>
+<span id="cb4-74"><a href="#cb4-74" aria-hidden="true" tabindex="-1"></a>s <span class="op">=</span> s_yearly <span class="op">+</span> s_weekly</span>
+<span id="cb4-75"><a href="#cb4-75" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-76"><a href="#cb4-76" aria-hidden="true" tabindex="-1"></a><span class="co"># Holidays: D_i = that day-of-year in every year (past and future)</span></span>
+<span id="cb4-77"><a href="#cb4-77" aria-hidden="true" tabindex="-1"></a>holiday_names <span class="op">=</span> [<span class="st">"July 4"</span>, <span class="st">"Black Friday"</span>, <span class="st">"Christmas"</span>]</span>
+<span id="cb4-78"><a href="#cb4-78" aria-hidden="true" tabindex="-1"></a>day_of_year   <span class="op">=</span> [<span class="dv">184</span>, <span class="dv">330</span>, <span class="dv">358</span>]</span>
+<span id="cb4-79"><a href="#cb4-79" aria-hidden="true" tabindex="-1"></a>kappa         <span class="op">=</span> np.array([<span class="fl">12.0</span>, <span class="fl">30.0</span>, <span class="op">-</span><span class="fl">20.0</span>])    <span class="co"># effect of each holiday</span></span>
+<span id="cb4-80"><a href="#cb4-80" aria-hidden="true" tabindex="-1"></a>D <span class="op">=</span> [doy <span class="op">+</span> <span class="dv">365</span> <span class="op">*</span> np.arange(<span class="dv">3</span>) <span class="cf">for</span> doy <span class="kw">in</span> day_of_year]</span>
+<span id="cb4-81"><a href="#cb4-81" aria-hidden="true" tabindex="-1"></a>h <span class="op">=</span> holidays(t, D, kappa)</span>
+<span id="cb4-82"><a href="#cb4-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-83"><a href="#cb4-83" aria-hidden="true" tabindex="-1"></a>eps <span class="op">=</span> rng.normal(<span class="dv">0</span>, <span class="fl">2.0</span>, size<span class="op">=</span>t.size)            <span class="co"># noise</span></span>
+<span id="cb4-84"><a href="#cb4-84" aria-hidden="true" tabindex="-1"></a>y <span class="op">=</span> g <span class="op">+</span> s <span class="op">+</span> h <span class="op">+</span> eps</span>
+<span id="cb4-85"><a href="#cb4-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-86"><a href="#cb4-86" aria-hidden="true" tabindex="-1"></a><span class="co"># ---------- plot ----------</span></span>
+<span id="cb4-87"><a href="#cb4-87" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">5</span>, <span class="dv">1</span>, figsize<span class="op">=</span>(<span class="dv">13</span>, <span class="dv">12</span>), sharex<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb4-88"><a href="#cb4-88" aria-hidden="true" tabindex="-1"></a>                         gridspec_kw<span class="op">=</span>{<span class="st">"height_ratios"</span>: [<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">1</span>, <span class="fl">0.6</span>, <span class="fl">1.6</span>]})</span>
+<span id="cb4-89"><a href="#cb4-89" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-90"><a href="#cb4-90" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].plot(t, g, color<span class="op">=</span><span class="st">"C0"</span>, lw<span class="op">=</span><span class="dv">2</span>)</span>
+<span id="cb4-91"><a href="#cb4-91" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="vs">r"Trend </span><span class="dv">$</span><span class="vs">g</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">$</span><span class="vs">: piecewise linear, changepoints at day 365 and 730"</span>)</span>
+<span id="cb4-92"><a href="#cb4-92" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> cp <span class="kw">in</span> [<span class="dv">365</span>, <span class="dv">730</span>]:</span>
+<span id="cb4-93"><a href="#cb4-93" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">0</span>].axvline(cp, color<span class="op">=</span><span class="st">"gray"</span>, ls<span class="op">=</span><span class="st">":"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb4-94"><a href="#cb4-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-95"><a href="#cb4-95" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].plot(t, s, color<span class="op">=</span><span class="st">"C1"</span>, lw<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb4-96"><a href="#cb4-96" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="vs">r"Seasonality </span><span class="dv">$</span><span class="vs">s</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">$</span><span class="vs">: yearly </span><span class="kw">(</span><span class="dv">$</span><span class="vs">N=3</span><span class="dv">$</span><span class="kw">)</span><span class="vs"> </span><span class="op">+</span><span class="vs"> weekly </span><span class="kw">(</span><span class="dv">$</span><span class="vs">N=2</span><span class="dv">$</span><span class="kw">)</span><span class="vs">"</span>)</span>
+<span id="cb4-97"><a href="#cb4-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-98"><a href="#cb4-98" aria-hidden="true" tabindex="-1"></a>markerline, stemlines, _ <span class="op">=</span> axes[<span class="dv">2</span>].stem(t[h <span class="op">!=</span> <span class="dv">0</span>], h[h <span class="op">!=</span> <span class="dv">0</span>], basefmt<span class="op">=</span><span class="st">" "</span>)</span>
+<span id="cb4-99"><a href="#cb4-99" aria-hidden="true" tabindex="-1"></a>plt.setp(stemlines, color<span class="op">=</span><span class="st">"C2"</span>)</span>
+<span id="cb4-100"><a href="#cb4-100" aria-hidden="true" tabindex="-1"></a>plt.setp(markerline, color<span class="op">=</span><span class="st">"C2"</span>)</span>
+<span id="cb4-101"><a href="#cb4-101" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, doy, kap <span class="kw">in</span> <span class="bu">zip</span>(holiday_names, day_of_year, kappa):</span>
+<span id="cb4-102"><a href="#cb4-102" aria-hidden="true" tabindex="-1"></a>    axes[<span class="dv">2</span>].annotate(<span class="ss">f"</span><span class="sc">{</span>name<span class="sc">}</span><span class="ss"> (</span><span class="sc">{</span>kap<span class="sc">:+.0f}</span><span class="ss">)"</span>, (doy, kap), xytext<span class="op">=</span>(<span class="dv">4</span>, <span class="dv">0</span>),</span>
+<span id="cb4-103"><a href="#cb4-103" aria-hidden="true" tabindex="-1"></a>                     textcoords<span class="op">=</span><span class="st">"offset points"</span>, fontsize<span class="op">=</span><span class="dv">8</span>, va<span class="op">=</span><span class="st">"center"</span>)</span>
+<span id="cb4-104"><a href="#cb4-104" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">2</span>].set_title(<span class="vs">r"Holidays </span><span class="dv">$</span><span class="vs">h</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> = </span><span class="dv">\s</span><span class="vs">um_i </span><span class="er">\</span><span class="vs">kappa_i Z_i</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb4-105"><a href="#cb4-105" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-106"><a href="#cb4-106" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">3</span>].plot(t, eps, color<span class="op">=</span><span class="st">"gray"</span>, lw<span class="op">=</span><span class="fl">0.6</span>)</span>
+<span id="cb4-107"><a href="#cb4-107" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">3</span>].set_title(<span class="vs">r"Noise </span><span class="dv">$</span><span class="er">\</span><span class="vs">epsilon_t</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb4-108"><a href="#cb4-108" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-109"><a href="#cb4-109" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">4</span>].plot(t, y, color<span class="op">=</span><span class="st">"black"</span>, lw<span class="op">=</span><span class="fl">0.8</span>, label<span class="op">=</span><span class="vs">r"</span><span class="dv">$</span><span class="vs">y</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> = g</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> </span><span class="op">+</span><span class="vs"> s</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> </span><span class="op">+</span><span class="vs"> h</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="vs"> </span><span class="op">+</span><span class="vs"> </span><span class="er">\</span><span class="vs">epsilon_t</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb4-110"><a href="#cb4-110" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">4</span>].plot(t, g, color<span class="op">=</span><span class="st">"C0"</span>, ls<span class="op">=</span><span class="st">"--"</span>, lw<span class="op">=</span><span class="fl">1.5</span>, label<span class="op">=</span><span class="vs">r"trend </span><span class="dv">$</span><span class="vs">g</span><span class="kw">(</span><span class="vs">t</span><span class="kw">)</span><span class="dv">$</span><span class="vs">"</span>)</span>
+<span id="cb4-111"><a href="#cb4-111" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">4</span>].set_title(<span class="st">"All three components together"</span>)</span>
+<span id="cb4-112"><a href="#cb4-112" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">4</span>].legend(frameon<span class="op">=</span><span class="va">False</span>, loc<span class="op">=</span><span class="st">"upper left"</span>)</span>
+<span id="cb4-113"><a href="#cb4-113" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">4</span>].set_xlabel(<span class="st">"t (days)"</span>)</span>
+<span id="cb4-114"><a href="#cb4-114" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-115"><a href="#cb4-115" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax <span class="kw">in</span> axes[<span class="dv">1</span>:<span class="dv">4</span>]:                              <span class="co"># zero line for the centered components</span></span>
+<span id="cb4-116"><a href="#cb4-116" aria-hidden="true" tabindex="-1"></a>    ax.axhline(<span class="dv">0</span>, color<span class="op">=</span><span class="st">"gray"</span>, lw<span class="op">=</span><span class="fl">0.5</span>)</span>
+<span id="cb4-117"><a href="#cb4-117" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax <span class="kw">in</span> axes:</span>
+<span id="cb4-118"><a href="#cb4-118" aria-hidden="true" tabindex="-1"></a>    ax.spines[[<span class="st">"top"</span>, <span class="st">"right"</span>]].set_visible(<span class="va">False</span>)</span>
+<span id="cb4-119"><a href="#cb4-119" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-120"><a href="#cb4-120" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb4-121"><a href="#cb4-121" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><a href="index_files/figure-html/cell-5-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4"><img src="index_files/figure-html/cell-5-output-1.png" width="1238" height="1141" class="figure-img"></a></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="matrix-formulation" class="level2">
+<h2 class="anchored" data-anchor-id="matrix-formulation">Matrix formulation</h2>
+<p>For model fitting, we first put the three components in matrix form. Starting from the additive model:</p>
+<p><span class="math display">\[
+y(t) = \underbrace{\big(\textcolor{red}{k} + \textcolor{green}{\mathbf{a}(t)}^\top \textcolor{red}{\boldsymbol{\delta}}\big)\, t + \big(\textcolor{red}{m} + \textcolor{green}{\mathbf{a}(t)}^\top \textcolor{gray}{\boldsymbol{\gamma}}\big)}_{g(t)}
++ \underbrace{\sum_{n=1}^{\textcolor{green}{N}} \left[ \textcolor{red}{a_n} \cos\!\left(\frac{2\pi n t}{\textcolor{green}{P}}\right) + \textcolor{red}{b_n} \sin\!\left(\frac{2\pi n t}{\textcolor{green}{P}}\right) \right]}_{s(t)}
++ \underbrace{\textcolor{green}{Z(t)}\, \textcolor{red}{\boldsymbol{\kappa}}}_{h(t)}
++ \epsilon_t
+\]</span></p>
+<p>Color-coded by role: <span class="math inline">\(\textcolor{red}{k}\)</span>, <span class="math inline">\(\textcolor{red}{m}\)</span>, <span class="math inline">\(\textcolor{red}{\boldsymbol{\delta}}\)</span>, <span class="math inline">\(\textcolor{red}{a_n}\)</span>, <span class="math inline">\(\textcolor{red}{b_n}\)</span>, and <span class="math inline">\(\textcolor{red}{\boldsymbol{\kappa}}\)</span> (red) are <strong>estimated</strong> from the data; <span class="math inline">\(\textcolor{green}{\mathbf{a}(t)}\)</span>, <span class="math inline">\(\textcolor{green}{P}\)</span>, <span class="math inline">\(\textcolor{green}{N}\)</span>, and <span class="math inline">\(\textcolor{green}{Z(t)}\)</span> (green) are <strong>given</strong>, set by the changepoints, the seasonal period and number of Fourier terms, and the holiday dates; and <span class="math inline">\(\textcolor{gray}{\boldsymbol{\gamma}}\)</span> (gray) is <strong>computed</strong> from <span class="math inline">\(\textcolor{red}{\boldsymbol{\delta}}\)</span>.</p>
+<p>In the additive form above, each component is computed one time point at a time. Just as linear regression can be written in matrix form, so can this model, using two matrices: <span class="math inline">\(\mathbf{A}\)</span> and <span class="math inline">\(\mathbf{X}\)</span>.</p>
+<section id="mathbfa-the-changepoint-matrix" class="level3">
+<h3 class="anchored" data-anchor-id="mathbfa-the-changepoint-matrix"><span class="math inline">\(\mathbf{A}\)</span> — the changepoint matrix</h3>
+<p>Instead of computing <span class="math inline">\(\mathbf{a}(t)\)</span> one time point at a time, we can build one matrix where every row is a time point and every column is a changepoint:</p>
+<p><span id="eq-A-matrix"><span class="math display">\[
+A_{ij} = 1(t_i \ge s_j)
+\tag{1}\]</span></span></p>
+<p>Using three changepoints (<span class="math inline">\(s=5,10,15\)</span>) and four sample times <span class="math inline">\(t=3,7,12,18\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{A} = \begin{pmatrix} 0&amp;0&amp;0 \\ 1&amp;0&amp;0 \\ 1&amp;1&amp;0 \\ 1&amp;1&amp;1 \end{pmatrix}
+\begin{matrix}\leftarrow t=3\\\leftarrow t=7\\\leftarrow t=12\\\leftarrow t=18\end{matrix}
+\]</span></p>
+<p>Now the whole trend vector (shown for linear growth, Prophet’s default) is one matrix expression instead of a loop:</p>
+<p><span id="eq-g-matrix"><span class="math display">\[
+\mathbf{g} = (\textcolor{red}{k}\mathbf{1} + \textcolor{green}{\mathbf{A}}\textcolor{red}{\boldsymbol{\delta}}) \odot \mathbf{t} + (\textcolor{red}{m}\mathbf{1} + \textcolor{green}{\mathbf{A}}\textcolor{gray}{\boldsymbol{\gamma}})
+\tag{2}\]</span></span></p>
+<p>where <span class="math inline">\(\odot\)</span> is element-wise multiplication and <span class="math inline">\(\mathbf{1}\)</span> is a column of ones. Using <span class="math inline">\(k=1\)</span>, <span class="math inline">\(m=2\)</span>, <span class="math inline">\(\boldsymbol{\delta}=(0.5,-0.2,0.3)\)</span>, and the linear-trend continuity formula <span class="math inline">\(\gamma_j=-s_j\delta_j\)</span> (non-recursive — it holds regardless of order, unlike the logistic case): <span class="math inline">\(\boldsymbol{\gamma}=(-2.5,\ 2.0,\ -4.5)\)</span>. Computing <span class="math inline">\(\mathbf{A}\boldsymbol{\delta}\)</span> and <span class="math inline">\(\mathbf{A}\boldsymbol{\gamma}\)</span> row by row:</p>
+<div id="tbl-trend-matrix" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-trend-matrix-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;3: Trend, computed via the matrix form
+</figcaption>
+<div aria-describedby="tbl-trend-matrix-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><span class="math inline">\(t\)</span></th>
+<th>rate <span class="math inline">\(=k+\mathbf{a}(t)^\top\boldsymbol{\delta}\)</span></th>
+<th>offset <span class="math inline">\(=m+\mathbf{a}(t)^\top\boldsymbol{\gamma}\)</span></th>
+<th><span class="math inline">\(g(t)\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>3</td>
+<td>1.0</td>
+<td>2.0</td>
+<td>5.0</td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td>1.5</td>
+<td>−0.5</td>
+<td>10.0</td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td>1.3</td>
+<td>1.5</td>
+<td>17.1</td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td>1.6</td>
+<td>−3.0</td>
+<td>25.8</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="mathbfx-the-combined-seasonality-holiday-design-matrix" class="level3">
+<h3 class="anchored" data-anchor-id="mathbfx-the-combined-seasonality-holiday-design-matrix"><span class="math inline">\(\mathbf{X}\)</span> — the combined seasonality + holiday design matrix</h3>
+<p>This is the bigger consolidation: seasonality’s Fourier terms and holiday’s one-hot indicators are both linear-in-parameters, so they stack into one wide matrix of regressors, with one combined coefficient vector. Using weekly seasonality (<span class="math inline">\(P=7\)</span>) with <span class="math inline">\(N=1\)</span> harmonic and a single holiday, New Year (NY):</p>
+<p><span class="math display">\[
+\boldsymbol{\beta} = (a_1,\ b_1,\ \kappa_{NY})^\top = (0.3,\ 0.2,\ 1.0)^\top
+\]</span></p>
+<p>with columns <span class="math inline">\(\mathbf{X} = [\cos(2\pi t/7),\ \sin(2\pi t/7),\ 1(t \in D_{NY})]\)</span>, where New Year falls only at <span class="math inline">\(t=7\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{X} = \begin{pmatrix} -0.901 &amp; 0.434 &amp; 0 \\ 1.000 &amp; 0.000 &amp; 1 \\ -0.223 &amp; -0.975 &amp; 0 \\ -0.901 &amp; -0.434 &amp; 0 \end{pmatrix}
+\]</span></p>
+<p><span id="eq-sh-matrix"><span class="math display">\[
+s(t)+h(t) = \textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}
+\tag{3}\]</span></span></p>
+<div id="tbl-sh-matrix" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-sh-matrix-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;4: Seasonality + holidays, computed via the matrix form
+</figcaption>
+<div aria-describedby="tbl-sh-matrix-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th><span class="math inline">\(t\)</span></th>
+<th><span class="math inline">\(s(t)+h(t) = \mathbf{X}_{row}\cdot\boldsymbol{\beta}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>3</td>
+<td><span class="math inline">\(-0.901(0.3)+0.434(0.2)+0(1.0) = -0.184\)</span></td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td><span class="math inline">\(1.0(0.3)+0(0.2)+1(1.0) = 1.300\)</span></td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td><span class="math inline">\(-0.223(0.3)-0.975(0.2)+0 = -0.262\)</span></td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td><span class="math inline">\(-0.901(0.3)-0.434(0.2)+0 = -0.357\)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="adding-more-harmonics" class="level3">
+<h3 class="anchored" data-anchor-id="adding-more-harmonics">Adding more harmonics</h3>
+<p>Same structure, just more columns — each additional harmonic contributes its own cosine and sine column, and each holiday contributes its own indicator column. With <span class="math inline">\(N=2\)</span> harmonics instead of 1, plus the single holiday, <span class="math inline">\(\mathbf{X}\)</span> grows from 3 columns to 5:</p>
+<p><span class="math display">\[
+\mathbf{X}(t) = \Big[\ \underbrace{\cos\!\big(\tfrac{2\pi(1)t}{P}\big),\ \sin\!\big(\tfrac{2\pi(1)t}{P}\big)}_{n=1},\ \ \underbrace{\cos\!\big(\tfrac{2\pi(2)t}{P}\big),\ \sin\!\big(\tfrac{2\pi(2)t}{P}\big)}_{n=2},\ \ \underbrace{1(t\in D_{NY})}_{\text{holiday}}\ \Big]
+\]</span></p>
+<p><span class="math display">\[
+\boldsymbol{\beta} = (a_1,\ b_1,\ a_2,\ b_2,\ \kappa_{NY})^\top
+\]</span></p>
+<p><strong>General rule:</strong> <span class="math inline">\(N\)</span> harmonics of one seasonality produce <span class="math inline">\(2N\)</span> columns (always a cos/sin pair). Stack multiple seasonalities, and each contributes its own <span class="math inline">\(2N\)</span> block side by side. Add <span class="math inline">\(L\)</span> holidays, and that’s <span class="math inline">\(L\)</span> more columns tacked on the end. Nothing about the matrix-vector product changes — <span class="math inline">\(s(t)+h(t)=\mathbf{X}(t)\boldsymbol{\beta}\)</span> still works no matter how wide <span class="math inline">\(\mathbf{X}\)</span> gets, since it’s just the row dotted against the coefficient vector.</p>
+<p>Filling it in — same weekly <span class="math inline">\(P=7\)</span> example, plus a second harmonic (<span class="math inline">\(a_2=-0.15\)</span>, <span class="math inline">\(b_2=0.1\)</span>), same four time points, holiday still active only at <span class="math inline">\(t=7\)</span>:</p>
+<p><span class="math display">\[
+\mathbf{X} = \begin{pmatrix}
+-0.901 &amp; 0.434 &amp; 0.624 &amp; -0.782 &amp; 0 \\
+1.000 &amp; 0.000 &amp; 1.000 &amp; 0.000 &amp; 1 \\
+-0.223 &amp; -0.975 &amp; -0.901 &amp; 0.434 &amp; 0 \\
+-0.901 &amp; -0.434 &amp; 0.624 &amp; 0.782 &amp; 0
+\end{pmatrix}, \qquad
+\boldsymbol{\beta} = \begin{pmatrix}0.3\\0.2\\-0.15\\0.1\\1.0\end{pmatrix}
+\]</span></p>
+<p>The <span class="math inline">\(n=2\)</span> columns are just the <span class="math inline">\(n=1\)</span> columns run through the double-angle identities <span class="math inline">\(\cos(2\theta)=2\cos^2\theta-1\)</span> and <span class="math inline">\(\sin(2\theta)=2\sin\theta\cos\theta\)</span> — same four time points, twice the frequency.</p>
+<p><span class="math display">\[
+s(t)+h(t) = \textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}
+\]</span></p>
+<div id="tbl-sh-n2" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-sh-n2-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;5: Seasonality + holidays with <span class="math inline">\(N=2\)</span> harmonics
+</figcaption>
+<div aria-describedby="tbl-sh-n2-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th><span class="math inline">\(t\)</span></th>
+<th><span class="math inline">\(s(t)+h(t)\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>3</td>
+<td><span class="math inline">\(-0.901(0.3)+0.434(0.2)+0.624(-0.15)-0.782(0.1)+0(1.0) = -0.355\)</span></td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td><span class="math inline">\(1.0(0.3)+0(0.2)+1.0(-0.15)+0(0.1)+1(1.0) = 1.150\)</span></td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td><span class="math inline">\(-0.223(0.3)-0.975(0.2)-0.901(-0.15)+0.434(0.1)+0 = -0.083\)</span></td>
+</tr>
+<tr class="even">
+<td>18</td>
+<td><span class="math inline">\(-0.901(0.3)-0.434(0.2)+0.624(-0.15)+0.782(0.1)+0 = -0.372\)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+</section>
+<section id="the-full-assembled-model" class="level3">
+<h3 class="anchored" data-anchor-id="the-full-assembled-model">The full assembled model</h3>
+<p>Vectorized across all four time points at once:</p>
+<p><span id="eq-full-model-matrix"><span class="math display">\[
+\mathbf{y} = \underbrace{(\textcolor{red}{k}\mathbf{1}+\textcolor{green}{\mathbf{A}}\textcolor{red}{\boldsymbol{\delta}})\odot\mathbf{t} + (\textcolor{red}{m}\mathbf{1}+\textcolor{green}{\mathbf{A}}\textcolor{gray}{\boldsymbol{\gamma}})}_{\mathbf{g}} + \underbrace{\textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}}_{s+h} + \boldsymbol{\epsilon}
+\tag{4}\]</span></span></p>
+<p>Same colors as before: <span class="math inline">\(\textcolor{red}{k}\)</span>, <span class="math inline">\(\textcolor{red}{m}\)</span>, <span class="math inline">\(\textcolor{red}{\boldsymbol{\delta}}\)</span>, and <span class="math inline">\(\textcolor{red}{\boldsymbol{\beta}}\)</span> (red) are <strong>estimated</strong>; the matrices <span class="math inline">\(\textcolor{green}{\mathbf{A}}\)</span> and <span class="math inline">\(\textcolor{green}{\mathbf{X}}\)</span> (green) are <strong>given</strong>, built from the changepoints, the Fourier terms, and the holiday dates before fitting; and <span class="math inline">\(\textcolor{gray}{\boldsymbol{\gamma}}\)</span> (gray) is <strong>computed</strong> from <span class="math inline">\(\textcolor{red}{\boldsymbol{\delta}}\)</span>.</p>
+<p>Everything that used to be “loop over <span class="math inline">\(t\)</span>, compute <span class="math inline">\(\mathbf{a}(t)\)</span>, dot it with <span class="math inline">\(\boldsymbol{\delta}\)</span>, dot <span class="math inline">\(\mathbf{X}(t)\)</span> with <span class="math inline">\(\boldsymbol{\beta}\)</span>” is now three matrix-vector products (<span class="math inline">\(\mathbf{A}\boldsymbol{\delta}\)</span>, <span class="math inline">\(\mathbf{A}\boldsymbol{\gamma}\)</span>, and <span class="math inline">\(\mathbf{X}\boldsymbol{\beta}\)</span>), computed once for the whole series.</p>
+</section>
+</section>
+<section id="conclusion" class="level2">
+<h2 class="anchored" data-anchor-id="conclusion">Conclusion</h2>
+<p>In this post, we have explored the inner workings of the Prophet model. By examining its components (the trend, seasonality, and holiday effects), we have gained insights into how Prophet captures complex patterns in time series data. We also looked at the matrix formulation, which provides a clear and efficient way to represent the model, allowing for scalable and interpretable forecasting.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>S. J. Taylor and B. Letham. <a href="https://www.tandfonline.com/doi/abs/10.1080/00031305.2017.1380080">Forecasting at Scale.</a> <em>The American Statistician</em>, 72(1):37–45, 2018.</li>
+<li>P. Jahangiry. <a href="https://www.youtube.com/watch?v=_6JW5qdOZG8&amp;list=PL2GWo47BFyUPW_lptTNwpKNrpEQvUZerR&amp;index=27">Module 8, Part 1: Deep Dive into Facebook Prophet: Paper Review – Helpful but Overhyped?</a> YouTube.</li>
+</ul>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a><div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" id="quarto-reuse"><h2 class="anchored quarto-appendix-heading">Reuse</h2><div class="quarto-appendix-contents"><div><a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div></div></section><section class="quarto-appendix-contents" id="quarto-citation"><h2 class="anchored quarto-appendix-heading">Citation</h2><div><div class="quarto-appendix-secondary-label">For attribution, please cite this work as:</div><div id="ref-wang2026" class="csl-entry quarto-appendix-citeas" role="listitem">
+Wang, Ray. 2026. <span>“Meta Prophet from Scratch -
+Introduction.”</span> November 26. <a href="https://changruiraywang.com/blog/2026-11-26-meta-prophet/">https://changruiraywang.com/blog/2026-11-26-meta-prophet/</a>.
+</div></div></section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/changruiraywang\.com");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>© 2026 Ray Wang ∙ Made with <a href="https://quarto.org">Quarto</a></p>
+</div>   
+    <div class="nav-footer-center">
+<p><a class="link-dark me-1" href="../../accessibility.html" title="Accessibility commitment" target="_blank" rel="noopener"><i class="fa-solid fa-universal-access" aria-label="universal-access"></i></a> <a class="link-dark me-1" href="https://linkedin.com/in/" title="LinkedIn" target="_blank" rel="noopener"><i class="fa-brands fa-linkedin" aria-label="linkedin"></i></a> <a class="link-dark me-1" href="https://github.com/" title="GitHub" target="_blank" rel="noopener"><i class="fa-brands fa-github" aria-label="github"></i></a> <a class="link-dark me-1" href="mailto:you@example.com" title="Email" target="_blank" rel="noopener"><i class="fa-solid fa-envelope" aria-label="envelope"></i></a></p>
+</div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="../../accessibility.html">
+<p>Accessibility</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../contact.html">
+<p>Contact</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../license.html">
+<p>License</p>
+</a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="../../blog/index.xml">
+      <i class="bi bi-rss" role="img">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
+
+
+
+
+</body></html>

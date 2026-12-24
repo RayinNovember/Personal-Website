@@ -1,0 +1,594 @@
+---
+title: "Meta Prophet from Scratch - Introduction"
+author: Ray Wang
+date: "2026-11-26"
+description: "Decomposing a time series into trend, seasonality and holidays."
+categories: [Statistics, Time Series, Forecasting, Prophet]
+image: three_component.png
+format:
+  html:
+    code-fold: true
+    include-in-header:
+      text: |
+        <style>.cell-output-display img { max-width: 100%; height: auto; }</style>
+draft: false
+---
+
+## Introduction 
+
+Prophet is a popular open-source forecasting tool developed by Facebook. It is a decomposition-based model designed to handle time series data with trend, seasonality, and holiday effects, making it suitable for a wide range of applications, from business forecasting to scientific research.
+
+In this blog, I will go over the decomposition method of Prophet and how to implement it from scratch. 
+
+## What is Prophet?
+
+Prophet decomposes time series data into three components: trend, seasonality, and holidays:
+
+$$
+y(t) = g(t) + s(t) + h(t) + \epsilon_t
+$$
+
+where $g(t)$ is the trend function. It captures non-periodic changes and identifies points where the time series has abrupt changes in the trend, e.g. if there are several changepoints in the time series, the trend function will be a piecewise linear function or a logistic growth curve;
+
+$s(t)$ is the seasonality function. It captures periodic changes, e.g. daily, weekly, or yearly seasonality, using Fourier series to provide a flexible model of periodic effects;
+
+$h(t)$ is the holiday effect. It captures the effects of irregular events that can affect the time series, e.g. Christmas, New Year, and other holidays;
+
+$\epsilon_t$ is the error term.
+
+Prophet is similar to a generalized additive model (GAM) that can be used for time series forecasting. Recursive features such as lagged observations are not included. So at its essence, Prophet treats the forecasting problem as a curve-fitting problem. It is inherently different from ARIMA models, which are autoregressive models that use past observations to predict future values. 
+
+The regression form of the Prophet model is:
+
+$$
+y_t = \mu_t + \epsilon_t
+$$
+
+where $\mu_t = g_t + s_t + h_t$ is the mean function, and $\epsilon_t \sim \mathcal{N}(0, \sigma^2)$ is the error term.
+
+### The Trend Function - $g(t)$
+
+The trend function implements two models:
+
+1. Non-linear, saturating growth
+
+Non-linear, saturating growth accounts for carrying capacity and is useful for modeling growth that slows down as it approaches a maximum limit. This is often modeled using a [logistic growth function](https://en.wikipedia.org/wiki/Logistic_function):
+
+$$
+g(t) = \frac{C}{1 + \exp\Big(-k\big(t - m\big)\Big)}
+$$
+
+where $C$ is the carrying capacity, $k$ is the growth rate, and $m$ is the midpoint of the growth curve. The growth rate $k$ and offset $m$ are **estimated** from the data, while the carrying capacity $C$ is given.
+
+To illustrate how the parameters affect the behavior of the logistic growth curve, we can plot the function for different values of C, k, and m.
+
+![Logistic growth curves for different values of C, k and m](logistic_growth.png)
+
+```{python}
+#| eval: false
+#| code-fold: true
+#| code-summary: "Show code: plotting the logistic growth curve"
+import numpy as np
+import matplotlib.pyplot as plt
+
+def logistic_growth(t, C, k, m):
+    """g(t) = C / (1 + exp(-k (t - m)))
+
+    C : carrying capacity (upper ceiling)
+    k : growth rate (steepness)
+    m : offset (time of the inflection point, where g = C/2)
+    """
+    return C / (1 + np.exp(-k * (t - m)))
+
+t = np.linspace(0, 100, 500)
+C, k, m = 10, 0.15, 50  # baseline parameters
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 4), sharey=True)
+
+# Vary C (carrying capacity)
+for C_i in [5, 10, 15]:
+    axes[0].plot(t, logistic_growth(t, C_i, k, m), label=f"C = {C_i}")
+axes[0].set_title("Carrying capacity C")
+
+# Vary k (growth rate)
+for k_i in [0.05, 0.15, 0.5]:
+    axes[1].plot(t, logistic_growth(t, C, k_i, m), label=f"k = {k_i}")
+axes[1].set_title("Varying growth rate k")
+
+# Vary m (inflection point)
+for m_i in [30, 50, 70]:
+    axes[2].plot(t, logistic_growth(t, C, k, m_i), label=f"m = {m_i}")
+axes[2].set_title("Varying offset m")
+
+for ax in axes:
+    ax.axvline(m, color="gray", ls=":", lw=1)
+    ax.set_xlabel("t")
+    ax.legend(frameon=False)
+    ax.spines[["top", "right"]].set_visible(False)
+axes[0].set_ylabel("g(t)")
+
+fig.suptitle(r"Logistic growth: $g(t) = \dfrac{C}{1 + e^{-k(t - m)}}$")
+plt.tight_layout()
+plt.show()
+```
+
+Now we see C determines the upper limit of the growth, k controls how fast the growth occurs, and m shifts the halfway point of the growth curve along the time axis.
+
+In Prophet, the capacity can vary over time as $C(t)$, and the growth rate and offset are adjusted at changepoints, allowing for more complex growth patterns:
+
+$$
+g(t) = \frac{C(t)}{1 + \exp\Big(-\big(k + \mathbf{a}(t)^\top \boldsymbol{\delta}\big)\big(t - (m + \mathbf{a}(t)^\top \boldsymbol{\gamma})\big)\Big)}
+$$
+
+where $\mathbf{a}(t)$ is the indicator vector for the changepoints, with $a_j(t) = 1(t \geq s_j)$: it switches on the effect of the $j$-th changepoint at time $s_j$.
+
+The parameters $\boldsymbol{\delta}$ and $\boldsymbol{\gamma}$ are the adjustments to the growth rate and offset, respectively, at each changepoint. If there are $J$ changepoints at times $s_1, s_2, \ldots, s_J$, then $\boldsymbol{\delta} = (\delta_1, \delta_2, \ldots, \delta_J)^\top$, and $\delta_j$ says how much the growth rate changes at changepoint $s_j$. Similarly, $\boldsymbol{\gamma} = (\gamma_1, \gamma_2, \ldots, \gamma_J)^\top$, and $\gamma_j$ says how much the offset changes at changepoint $s_j$.
+
+An important note is that the adjustments are cumulative, meaning that the growth rate and offset at time $t$ are affected by all changepoints that have occurred up to that time. 
+
+| Segment | $\mathbf{a}(t)$ | Rate, cumulative |
+|---|---|---|
+| $t < 5$ | $(0,0,0)$ | $k = 1.0$ |
+| $5 \le t < 10$ | $(1,0,0)$ | $k+\delta_1 = 1.5$ |
+| $10 \le t < 15$ | $(1,1,0)$ | $k+\delta_1+\delta_2 = 1.3$ |
+| $t \ge 15$ | $(1,1,1)$ | $k+\delta_1+\delta_2+\delta_3 = 1.6$ |
+
+: Cumulative rate at each segment, from $\mathbf{a}(t)^\top\boldsymbol{\delta}$ {#tbl-cumulative-rate}
+
+In practice, $\boldsymbol{\delta}$ is estimated, but $\boldsymbol{\gamma}$ is not. Instead, each $\gamma_j$ is computed from $\boldsymbol{\delta}$ and the changepoint locations so that the trend stays continuous at every changepoint. For logistic growth this is done one changepoint at a time, since each $\gamma_j$ depends on the adjustments before it.
+
+2. Linear Trend with Changepoints
+
+The linear trend model is a piecewise linear function that allows for abrupt changes in the trend at specified changepoints, without being subjected to a saturating growth limit. The linear trend function is defined as:
+
+$$
+g(t) = \big(k + \mathbf{a}(t)^\top \boldsymbol{\delta}\big)\, t + \big(m + \mathbf{a}(t)^\top \boldsymbol{\gamma}\big)
+$$
+
+The base rate $k$, base offset $m$, and rate adjustments $\boldsymbol{\delta}$ are **estimated** from the data. The indicator vector $\mathbf{a}(t)$ is **given**: it is built from the changepoint locations, which are either placed automatically or supplied by you. The offset adjustments $\boldsymbol{\gamma}$ are neither: they are **computed** from $\boldsymbol{\delta}$ as $\gamma_j = -s_j \delta_j$ so that the trend stays continuous.
+
+To draw a parallel with simple linear regression, $y = \text{slope} \cdot x + \text{intercept}$, we can treat the slope as $k + \mathbf{a}(t)^\top \boldsymbol{\delta}$, which accounts for all rate changes up to time $t$, and the intercept as $m + \mathbf{a}(t)^\top \boldsymbol{\gamma}$.
+
+
+![Piecewise linear trend with changepoints at t = 5, 10, 15](piecewise_linear.png)
+
+```{python}
+#| eval: false
+#| code-fold: true
+#| code-summary: "Show code: plotting the piecewise linear trend"
+import numpy as np
+import matplotlib.pyplot as plt
+
+def linear_trend(t, k, m, changepoints, delta):
+    """g(t) = (k + a(t)^T delta) * t + (m + a(t)^T gamma), with gamma_j = -s_j * delta_j
+    to ensure continuity at changepoints.
+    t : array of time points (n,)
+    k : base growth rate (scalar)
+    m : base offset (scalar)
+    changepoints : array of changepoint times (J,)
+
+    A: indicator matrix for changepoints, shape (n, J)
+                        cp=5    cp=10   cp=15
+        t =  0.00   →   [ False,  False,  False ]
+        t =  6.00   →   [ True,   False,  False ]
+        t = 12.00   →   [ True,   True,   False ]
+        t = 18.00   →   [ True,   True,   True  ]
+
+    A @ delta means the matrix multiplication where each row of A is multiplied by the delta vector, resulting in a vector of cumulative rate adjustments at each time point t. 
+    """
+
+    A = (t[:, None] >= changepoints[None, :]).astype(float)  # a(t), shape (n, J)
+    gamma = -changepoints * delta                             # keeps g(t) continuous
+    return (k + A @ delta) * t + (m + A @ gamma)
+
+t = np.linspace(0, 20, 1000)
+k, m = 1.0, 0.0
+s = np.array([5.0, 10.0, 15.0])      # changepoints s_j
+delta = np.array([0.5, -0.2, 0.3])   # rate adjustments (same as the table)
+
+fig, ax = plt.subplots(figsize=(9, 4.5))
+ax.plot(t, linear_trend(t, k, m, s, delta), lw=2)
+
+for s_j in s:
+    ax.axvline(s_j, color="gray", ls=":", lw=1)
+
+# Label the slope of each segment
+rates = k + np.concatenate([[0], np.cumsum(delta)])   # 1.0, 1.5, 1.3, 1.6
+bounds = np.concatenate([[0], s, [20]])
+for r, lo, hi in zip(rates, bounds[:-1], bounds[1:]):
+    mid = (lo + hi) / 2
+    g_mid = linear_trend(np.array([mid]), k, m, s, delta)[0]
+    ax.annotate(f"slope = {r:.1f}", (mid, g_mid),
+                xytext=(-10, 12), textcoords="offset points", fontsize=9)
+
+ax.set_xlabel("t")
+ax.set_ylabel("g(t)")
+ax.spines[["top", "right"]].set_visible(False)
+ax.set_title(r"Piecewise linear trend: $g(t) = (k + \mathbf{a}(t)^\top\delta)\,t + (m + \mathbf{a}(t)^\top\gamma)$")
+plt.tight_layout()
+plt.show()
+```
+
+In practice, the changepoints can be specified by the user or automatically selected by Prophet. By default, Prophet places 25 candidate changepoints evenly over the first 80% of the history, and a sparse prior on $\boldsymbol{\delta}$ shrinks most of their adjustments to near zero.
+
+### The Seasonality Function - $s(t)$
+
+Business time series often exhibit periodic patterns, such as daily, weekly, or yearly seasonality. Prophet models these periodic effects using Fourier series, which allows for a flexible representation of complex seasonal patterns. The seasonality function is defined as:
+
+$$
+s(t) = \sum_{n=1}^{N} \left( a_n \cos\!\left(\frac{2\pi n t}{P}\right) + b_n \sin\!\left(\frac{2\pi n t}{P}\right) \right)
+$$
+
+where $P$ is the period of the seasonality (e.g., 365.25 for yearly seasonality, 7 for weekly seasonality), and $N$ is the number of Fourier terms used to model the seasonality, $a_n$ and $b_n$ are the Fourier coefficients that are estimated from the data. The more Fourier terms we use (i.e., the larger $N$ is), the more complex the seasonal pattern we can capture.
+
+An intuitive way to think of the formula is to consider each $a_n\cos(\cdot)$ + $b_n\sin(\cdot)$ pair as a reusable building block, contributing to the seasonal component at different frequencies. Each building block has two parameters, $a_n$ and $b_n$. The more building blocks we use (i.e., the larger $N$ is), the more complex the seasonal pattern we can capture.
+
+![Fourier building blocks (top) and their sum, the seasonal component s(t) (bottom)](seasonality.png)
+
+Here's an example of how the seasonality function can be implemented in Python:
+
+```{python}
+#| eval: false
+#| code-fold: true
+#| code-summary: "Show code: plotting the seasonality function"
+import numpy as np
+import matplotlib.pyplot as plt
+
+def fourier_term(t, n, P, a_n, b_n):
+    """One building block: a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)"""
+    x = 2 * np.pi * n * t / P
+    return a_n * np.cos(x) + b_n * np.sin(x)
+
+def seasonality(t, P, a, b):
+    """s(t) = sum_{n=1}^{N} [a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)]"""
+    return sum(fourier_term(t, n, P, a_n, b_n)
+               for n, (a_n, b_n) in enumerate(zip(a, b), start=1))
+
+P = 365.25                          # yearly seasonality (t in days)
+n_cycles = 4                        # how many full periods to show
+t = np.linspace(0, n_cycles * P, 4000)
+a = np.array([1.0, -0.4, 0.2])      # cosine coefficients a_1..a_N
+b = np.array([0.5, 0.3, -0.25])     # sine coefficients b_1..b_N  (N = 3)
+
+fig, axes = plt.subplots(2, 1, figsize=(13, 6.5), sharex=True)
+
+# Top: each building block on its own
+for n, (a_n, b_n) in enumerate(zip(a, b), start=1):
+    axes[0].plot(t, fourier_term(t, n, P, a_n, b_n), lw=1.5,
+                 label=f"n = {n}  (period = P/{n})" if n > 1 else "n = 1  (period = P)")
+axes[0].set_title(r"Building blocks: $a_n\cos(2\pi n t/P) + b_n\sin(2\pi n t/P)$")
+axes[0].legend(frameon=False, loc="upper right", fontsize=9)
+
+# Bottom: their sum is the seasonal component
+axes[1].plot(t, seasonality(t, P, a, b), color="black", lw=2)
+axes[1].set_title(rf"Sum of the blocks: $s(t)$ with $N = {len(a)}$, repeating every $P = {P}$ days")
+
+for ax in axes:
+    ax.axhline(0, color="gray", lw=0.8)
+    for c in range(1, n_cycles):    # mark the end of each full period
+        ax.axvline(c * P, color="gray", ls=":", lw=1)
+    ax.set_ylabel("value")
+    ax.spines[["top", "right"]].set_visible(False)
+axes[1].set_xticks(np.arange(n_cycles + 1) * P)
+axes[1].set_xticklabels([f"{c}P\n({c * P:.0f} d)" if c else "0" for c in range(n_cycles + 1)])
+axes[1].set_xlabel("t (days)")
+
+plt.tight_layout()
+plt.show()
+```
+
+### The Holiday Function - $h(t)$
+
+The holiday function, as its name suggests, captures the effects of holidays and special events on the time series. It is the most straightforward of the three components as it is represented as a set of indicator variables for each holiday, allowing the model to account for the impact of these events on the observed values.
+
+The holiday function uses one-hot encoding for each holiday. For each holiday $i$, $D_i$ is the set of past and future dates for that holiday. 
+
+Define $Z(t)$ as a row vector of indicator variables, one per holiday, where $Z_{i}(t) = 1$ if $t \in D_i$ and $0$ otherwise, while also assigning each holiday a parameter $\kappa_i$ that represents the effect of that holiday on the time series:
+$$
+Z(t) = [1(t \in D_1), 1(t \in D_2), \ldots, 1(t \in D_L)]
+$$
+
+The holiday effect is then modeled as: 
+
+$$
+h(t) = \sum_{i=1}^{L} \kappa_i\, Z_i(t)
+$$
+
+where $\kappa_i$ is estimated from the data, and $Z_i(t)$ is given: it is built directly from the holiday dates $D_i$ you supply.
+
+To make this concrete, take three years of daily data, with $t$ counting days from the start, and $L = 3$ holidays. Each $D_i$ holds that holiday's day in every year:
+
+$$
+\begin{aligned}
+D_1 &= \{184,\ 549,\ 914\} && \text{July 4 in years 1, 2, 3} \\
+D_2 &= \{330,\ 695,\ 1060\} && \text{Black Friday} \\
+D_3 &= \{358,\ 723,\ 1088\} && \text{Christmas}
+\end{aligned}
+$$
+
+with holiday effects $\boldsymbol{\kappa} = (\kappa_1, \kappa_2, \kappa_3)^\top = (12,\ 30,\ -20)^\top$.
+
+Stacking the row vectors $Z(t)$ for every day gives a matrix $\mathbf{Z}$, with one row per time point and one column per holiday. A row is all zeros on an ordinary day and has a single 1 on a holiday. Multiplying by $\boldsymbol{\kappa}$ then picks out each holiday's effect on its own days and gives zero everywhere else:
+
+| $t$ | July 4 | Black Friday | Christmas | $h(t) = Z(t)\,\boldsymbol{\kappa}$ |
+|---|:-:|:-:|:-:|---|
+| 183 | 0 | 0 | 0 | $0$ |
+| 184 | **1** | 0 | 0 | $12$ (July 4) |
+| 185 | 0 | 0 | 0 | $0$ |
+| $\vdots$ | | | | |
+| 330 | 0 | **1** | 0 | $30$ (Black Friday) |
+| $\vdots$ | | | | |
+| 358 | 0 | 0 | **1** | $-20$ (Christmas) |
+
+: Rows of $\mathbf{Z}$ and the resulting holiday effect $h(t)$ {#tbl-holiday-effect}
+
+
+### All three components together
+
+We now show how the three components can be combined to form the complete Prophet model.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Show code: combining trend, seasonality and holidays"
+import numpy as np
+import matplotlib.pyplot as plt
+
+# The three components
+
+def linear_trend(t, k, m, changepoints, delta):
+    """
+    g(t) = (k + a(t)^T delta) t + (m + a(t)^T gamma)
+    gamma_j = -s_j delta_j to ensure continuity at changepoints
+
+    A: indicator matrix, shape (len(t), J). With changepoints at day 365 and 730:
+                  cp=365   cp=730
+    t =   0   →   [ 0,       0 ]
+    t = 400   →   [ 1,       0 ]
+    t = 800   →   [ 1,       1 ]
+    ...                (1095 rows)
+    """
+    A = (t[:, None] >= changepoints[None, :]).astype(float)  # indicator matrix for changepoints
+    gamma = -changepoints * delta
+    return (k + A @ delta) * t + (m + A @ gamma)
+
+def seasonality(t, P, a, b):
+    """s(t) = sum_{n=1}^{N} [a_n cos(2*pi*n*t/P) + b_n sin(2*pi*n*t/P)]"""
+    n = np.arange(1, len(a) + 1)  # harmonics 1 to N
+    x = 2 * np.pi * np.outer(t, n) / P
+    # x has shape (len(t), N): each row is a time point t, each column a Fourier term n.
+
+    # a * np.cos(x) is element-wise with broadcasting, not matrix multiplication.
+    # a, as NumPy sees it:
+    # [[a₁, a₂, a₃],   ← row for t₀
+    #  [a₁, a₂, a₃],   ← row for t₁
+    #  [a₁, a₂, a₃],   ← row for t₂
+    #  ...             (1095 rows)
+    #  [a₁, a₂, a₃]]
+    s_t = np.sum(a * np.cos(x) + b * np.sin(x), axis=1)
+    return s_t
+
+def holidays(t, holiday_dates, kappa):
+    """
+    h(t) = sum_i kappa_i Z_i(t), where Z_i(t) = 1(t in D_i)
+
+    holiday_dates holds one set of dates D_i per holiday, e.g.
+    D[0] = [184, 549, 914]     ← July 4 in years 1, 2, 3   (this is D_1)
+    D[1] = [330, 695, 1060]    ← Black Friday              (D_2)
+    D[2] = [358, 723, 1088]    ← Christmas                 (D_3)
+    kappa is the vector of holiday effects, e.g. kappa = [12, 30, -20]
+    for July 4, Black Friday, and Christmas, respectively.
+    """
+    # np.column_stack stacks the 1-D indicator arrays as columns of a 2-D matrix Z:
+    # each row is a time point t, each column a holiday, and Z[t, i] = 1 if t is in D_i:
+    #               July 4   Black Fri   Christmas
+    # t = 183   →  [  0,        0,          0     ]
+    # t = 184   →  [  1,        0,          0     ]   ← July 4
+    # t = 185   →  [  0,        0,          0     ]
+    # ...
+    # t = 330   →  [  0,        1,          0     ]   ← Black Friday
+    # ...
+    # t = 358   →  [  0,        0,          1     ]   ← Christmas
+    Z = np.column_stack([np.isin(t, D_i) for D_i in holiday_dates]).astype(float)
+    return Z @ kappa
+
+# ---------- simulate 3 years of daily data ----------
+rng = np.random.default_rng(42)
+t = np.arange(3 * 365)                           # day index
+
+# Trend: base rate 0.03/day, changepoints at the start of year 2 and 3
+g = linear_trend(t, k=0.03, m=100.0,
+                 changepoints=np.array([365.0, 730.0]),
+                 delta=np.array([0.02, -0.035]))
+
+# Seasonality: yearly (P = 365.25, N = 3) + weekly (P = 7, N = 2)
+s_yearly = seasonality(t, 365.25, a=np.array([-8.0, 2.0, 1.0]), b=np.array([4.0, -1.5, 0.8]))
+s_weekly = seasonality(t, 7.0,    a=np.array([2.0, 0.5]),       b=np.array([1.5, -0.5]))
+s = s_yearly + s_weekly
+
+# Holidays: D_i = that day-of-year in every year (past and future)
+holiday_names = ["July 4", "Black Friday", "Christmas"]
+day_of_year   = [184, 330, 358]
+kappa         = np.array([12.0, 30.0, -20.0])    # effect of each holiday
+D = [doy + 365 * np.arange(3) for doy in day_of_year]
+h = holidays(t, D, kappa)
+
+eps = rng.normal(0, 2.0, size=t.size)            # noise
+y = g + s + h + eps
+
+# ---------- plot ----------
+fig, axes = plt.subplots(5, 1, figsize=(13, 12), sharex=True,
+                         gridspec_kw={"height_ratios": [1, 1, 1, 0.6, 1.6]})
+
+axes[0].plot(t, g, color="C0", lw=2)
+axes[0].set_title(r"Trend $g(t)$: piecewise linear, changepoints at day 365 and 730")
+for cp in [365, 730]:
+    axes[0].axvline(cp, color="gray", ls=":", lw=1)
+
+axes[1].plot(t, s, color="C1", lw=1)
+axes[1].set_title(r"Seasonality $s(t)$: yearly ($N=3$) + weekly ($N=2$)")
+
+markerline, stemlines, _ = axes[2].stem(t[h != 0], h[h != 0], basefmt=" ")
+plt.setp(stemlines, color="C2")
+plt.setp(markerline, color="C2")
+for name, doy, kap in zip(holiday_names, day_of_year, kappa):
+    axes[2].annotate(f"{name} ({kap:+.0f})", (doy, kap), xytext=(4, 0),
+                     textcoords="offset points", fontsize=8, va="center")
+axes[2].set_title(r"Holidays $h(t) = \sum_i \kappa_i Z_i(t)$")
+
+axes[3].plot(t, eps, color="gray", lw=0.6)
+axes[3].set_title(r"Noise $\epsilon_t$")
+
+axes[4].plot(t, y, color="black", lw=0.8, label=r"$y(t) = g(t) + s(t) + h(t) + \epsilon_t$")
+axes[4].plot(t, g, color="C0", ls="--", lw=1.5, label=r"trend $g(t)$")
+axes[4].set_title("All three components together")
+axes[4].legend(frameon=False, loc="upper left")
+axes[4].set_xlabel("t (days)")
+
+for ax in axes[1:4]:                              # zero line for the centered components
+    ax.axhline(0, color="gray", lw=0.5)
+for ax in axes:
+    ax.spines[["top", "right"]].set_visible(False)
+
+plt.tight_layout()
+plt.show()
+```
+
+
+## Matrix formulation
+
+For model fitting, we first put the three components in matrix form. Starting from the additive model:
+
+$$
+y(t) = \underbrace{\big(\textcolor{red}{k} + \textcolor{green}{\mathbf{a}(t)}^\top \textcolor{red}{\boldsymbol{\delta}}\big)\, t + \big(\textcolor{red}{m} + \textcolor{green}{\mathbf{a}(t)}^\top \textcolor{gray}{\boldsymbol{\gamma}}\big)}_{g(t)}
++ \underbrace{\sum_{n=1}^{\textcolor{green}{N}} \left[ \textcolor{red}{a_n} \cos\!\left(\frac{2\pi n t}{\textcolor{green}{P}}\right) + \textcolor{red}{b_n} \sin\!\left(\frac{2\pi n t}{\textcolor{green}{P}}\right) \right]}_{s(t)}
++ \underbrace{\textcolor{green}{Z(t)}\, \textcolor{red}{\boldsymbol{\kappa}}}_{h(t)}
++ \epsilon_t
+$$
+
+Color-coded by role: $\textcolor{red}{k}$, $\textcolor{red}{m}$, $\textcolor{red}{\boldsymbol{\delta}}$, $\textcolor{red}{a_n}$, $\textcolor{red}{b_n}$, and $\textcolor{red}{\boldsymbol{\kappa}}$ (red) are **estimated** from the data; $\textcolor{green}{\mathbf{a}(t)}$, $\textcolor{green}{P}$, $\textcolor{green}{N}$, and $\textcolor{green}{Z(t)}$ (green) are **given**, set by the changepoints, the seasonal period and number of Fourier terms, and the holiday dates; and $\textcolor{gray}{\boldsymbol{\gamma}}$ (gray) is **computed** from $\textcolor{red}{\boldsymbol{\delta}}$.
+
+In the additive form above, each component is computed one time point at a time. Just as linear regression can be written in matrix form, so can this model, using two matrices: $\mathbf{A}$ and $\mathbf{X}$.
+
+### $\mathbf{A}$ — the changepoint matrix
+
+Instead of computing $\mathbf{a}(t)$ one time point at a time, we can build one matrix where every row is a time point and every column is a changepoint:
+
+$$
+A_{ij} = 1(t_i \ge s_j)
+$$ {#eq-A-matrix}
+
+Using three changepoints ($s=5,10,15$) and four sample times $t=3,7,12,18$:
+
+$$
+\mathbf{A} = \begin{pmatrix} 0&0&0 \\ 1&0&0 \\ 1&1&0 \\ 1&1&1 \end{pmatrix}
+\begin{matrix}\leftarrow t=3\\\leftarrow t=7\\\leftarrow t=12\\\leftarrow t=18\end{matrix}
+$$
+
+Now the whole trend vector (shown for linear growth, Prophet's default) is one matrix expression instead of a loop:
+
+$$
+\mathbf{g} = (\textcolor{red}{k}\mathbf{1} + \textcolor{green}{\mathbf{A}}\textcolor{red}{\boldsymbol{\delta}}) \odot \mathbf{t} + (\textcolor{red}{m}\mathbf{1} + \textcolor{green}{\mathbf{A}}\textcolor{gray}{\boldsymbol{\gamma}})
+$$ {#eq-g-matrix}
+
+where $\odot$ is element-wise multiplication and $\mathbf{1}$ is a column of ones. Using $k=1$, $m=2$, $\boldsymbol{\delta}=(0.5,-0.2,0.3)$, and the linear-trend continuity formula $\gamma_j=-s_j\delta_j$ (non-recursive — it holds regardless of order, unlike the logistic case): $\boldsymbol{\gamma}=(-2.5,\ 2.0,\ -4.5)$. Computing $\mathbf{A}\boldsymbol{\delta}$ and $\mathbf{A}\boldsymbol{\gamma}$ row by row:
+
+| $t$ | rate $=k+\mathbf{a}(t)^\top\boldsymbol{\delta}$ | offset $=m+\mathbf{a}(t)^\top\boldsymbol{\gamma}$ | $g(t)$ |
+|---|---|---|---|
+| 3 | 1.0 | 2.0 | 5.0 |
+| 7 | 1.5 | −0.5 | 10.0 |
+| 12 | 1.3 | 1.5 | 17.1 |
+| 18 | 1.6 | −3.0 | 25.8 |
+
+: Trend, computed via the matrix form {#tbl-trend-matrix}
+
+### $\mathbf{X}$ — the combined seasonality + holiday design matrix
+
+This is the bigger consolidation: seasonality's Fourier terms and holiday's one-hot indicators are both linear-in-parameters, so they stack into one wide matrix of regressors, with one combined coefficient vector. Using weekly seasonality ($P=7$) with $N=1$ harmonic and a single holiday, New Year (NY):
+
+$$
+\boldsymbol{\beta} = (a_1,\ b_1,\ \kappa_{NY})^\top = (0.3,\ 0.2,\ 1.0)^\top
+$$
+
+with columns $\mathbf{X} = [\cos(2\pi t/7),\ \sin(2\pi t/7),\ 1(t \in D_{NY})]$, where New Year falls only at $t=7$:
+
+$$
+\mathbf{X} = \begin{pmatrix} -0.901 & 0.434 & 0 \\ 1.000 & 0.000 & 1 \\ -0.223 & -0.975 & 0 \\ -0.901 & -0.434 & 0 \end{pmatrix}
+$$
+
+$$
+s(t)+h(t) = \textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}
+$$ {#eq-sh-matrix}
+
+| $t$ | $s(t)+h(t) = \mathbf{X}_{row}\cdot\boldsymbol{\beta}$ |
+|---|---|
+| 3 | $-0.901(0.3)+0.434(0.2)+0(1.0) = -0.184$ |
+| 7 | $1.0(0.3)+0(0.2)+1(1.0) = 1.300$ |
+| 12 | $-0.223(0.3)-0.975(0.2)+0 = -0.262$ |
+| 18 | $-0.901(0.3)-0.434(0.2)+0 = -0.357$ |
+
+: Seasonality + holidays, computed via the matrix form {#tbl-sh-matrix}
+
+
+### Adding more harmonics
+
+Same structure, just more columns — each additional harmonic contributes its own cosine and sine column, and each holiday contributes its own indicator column. With $N=2$ harmonics instead of 1, plus the single holiday, $\mathbf{X}$ grows from 3 columns to 5:
+
+$$
+\mathbf{X}(t) = \Big[\ \underbrace{\cos\!\big(\tfrac{2\pi(1)t}{P}\big),\ \sin\!\big(\tfrac{2\pi(1)t}{P}\big)}_{n=1},\ \ \underbrace{\cos\!\big(\tfrac{2\pi(2)t}{P}\big),\ \sin\!\big(\tfrac{2\pi(2)t}{P}\big)}_{n=2},\ \ \underbrace{1(t\in D_{NY})}_{\text{holiday}}\ \Big]
+$$
+
+$$
+\boldsymbol{\beta} = (a_1,\ b_1,\ a_2,\ b_2,\ \kappa_{NY})^\top
+$$
+
+**General rule:** $N$ harmonics of one seasonality produce $2N$ columns (always a cos/sin pair). Stack multiple seasonalities, and each contributes its own $2N$ block side by side. Add $L$ holidays, and that's $L$ more columns tacked on the end. Nothing about the matrix-vector product changes — $s(t)+h(t)=\mathbf{X}(t)\boldsymbol{\beta}$ still works no matter how wide $\mathbf{X}$ gets, since it's just the row dotted against the coefficient vector.
+
+Filling it in — same weekly $P=7$ example, plus a second harmonic ($a_2=-0.15$, $b_2=0.1$), same four time points, holiday still active only at $t=7$:
+
+$$
+\mathbf{X} = \begin{pmatrix}
+-0.901 & 0.434 & 0.624 & -0.782 & 0 \\
+1.000 & 0.000 & 1.000 & 0.000 & 1 \\
+-0.223 & -0.975 & -0.901 & 0.434 & 0 \\
+-0.901 & -0.434 & 0.624 & 0.782 & 0
+\end{pmatrix}, \qquad
+\boldsymbol{\beta} = \begin{pmatrix}0.3\\0.2\\-0.15\\0.1\\1.0\end{pmatrix}
+$$
+
+The $n=2$ columns are just the $n=1$ columns run through the double-angle identities $\cos(2\theta)=2\cos^2\theta-1$ and $\sin(2\theta)=2\sin\theta\cos\theta$ — same four time points, twice the frequency.
+
+$$
+s(t)+h(t) = \textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}
+$$
+
+| $t$ | $s(t)+h(t)$ |
+|---|---|
+| 3 | $-0.901(0.3)+0.434(0.2)+0.624(-0.15)-0.782(0.1)+0(1.0) = -0.355$ |
+| 7 | $1.0(0.3)+0(0.2)+1.0(-0.15)+0(0.1)+1(1.0) = 1.150$ |
+| 12 | $-0.223(0.3)-0.975(0.2)-0.901(-0.15)+0.434(0.1)+0 = -0.083$ |
+| 18 | $-0.901(0.3)-0.434(0.2)+0.624(-0.15)+0.782(0.1)+0 = -0.372$ |
+
+: Seasonality + holidays with $N=2$ harmonics {#tbl-sh-n2}
+
+### The full assembled model
+
+Vectorized across all four time points at once:
+
+$$
+\mathbf{y} = \underbrace{(\textcolor{red}{k}\mathbf{1}+\textcolor{green}{\mathbf{A}}\textcolor{red}{\boldsymbol{\delta}})\odot\mathbf{t} + (\textcolor{red}{m}\mathbf{1}+\textcolor{green}{\mathbf{A}}\textcolor{gray}{\boldsymbol{\gamma}})}_{\mathbf{g}} + \underbrace{\textcolor{green}{\mathbf{X}}\textcolor{red}{\boldsymbol{\beta}}}_{s+h} + \boldsymbol{\epsilon}
+$$ {#eq-full-model-matrix}
+
+Same colors as before: $\textcolor{red}{k}$, $\textcolor{red}{m}$, $\textcolor{red}{\boldsymbol{\delta}}$, and $\textcolor{red}{\boldsymbol{\beta}}$ (red) are **estimated**; the matrices $\textcolor{green}{\mathbf{A}}$ and $\textcolor{green}{\mathbf{X}}$ (green) are **given**, built from the changepoints, the Fourier terms, and the holiday dates before fitting; and $\textcolor{gray}{\boldsymbol{\gamma}}$ (gray) is **computed** from $\textcolor{red}{\boldsymbol{\delta}}$.
+
+Everything that used to be "loop over $t$, compute $\mathbf{a}(t)$, dot it with $\boldsymbol{\delta}$, dot $\mathbf{X}(t)$ with $\boldsymbol{\beta}$" is now three matrix-vector products ($\mathbf{A}\boldsymbol{\delta}$, $\mathbf{A}\boldsymbol{\gamma}$, and $\mathbf{X}\boldsymbol{\beta}$), computed once for the whole series.
+
+
+## Conclusion
+
+In this post, we have explored the inner workings of the Prophet model. By examining its components (the trend, seasonality, and holiday effects), we have gained insights into how Prophet captures complex patterns in time series data. We also looked at the matrix formulation, which provides a clear and efficient way to represent the model, allowing for scalable and interpretable forecasting.
+ 
+
+## References
+
+- S. J. Taylor and B. Letham. [Forecasting at Scale.](https://www.tandfonline.com/doi/abs/10.1080/00031305.2017.1380080) *The American Statistician*, 72(1):37–45, 2018.
+- P. Jahangiry. [Module 8, Part 1: Deep Dive into Facebook Prophet: Paper Review – Helpful but Overhyped?](https://www.youtube.com/watch?v=_6JW5qdOZG8&list=PL2GWo47BFyUPW_lptTNwpKNrpEQvUZerR&index=27) YouTube.

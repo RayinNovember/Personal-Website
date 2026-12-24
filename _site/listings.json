@@ -9,6 +9,8 @@
   {
     "listing": "/blog/index.html",
     "items": [
+      "/blog/2026-12-14-hmc-prophet/index.html",
+      "/blog/2026-11-26-meta-prophet/index.html",
       "/blog/2026-08-16-survival-trees/index.html",
       "/blog/2026-08-02-survival-parametric/index.html",
       "/blog/2026-07-19-survival-fundamentals/index.html",
@@ -22,6 +24,8 @@
   {
     "listing": "/about/index.html",
     "items": [
+      "/blog/2026-12-14-hmc-prophet/index.html",
+      "/blog/2026-11-26-meta-prophet/index.html",
       "/blog/2026-08-16-survival-trees/index.html",
       "/blog/2026-08-02-survival-parametric/index.html",
       "/blog/2026-07-19-survival-fundamentals/index.html",
