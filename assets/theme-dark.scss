@@ -6,8 +6,8 @@
 // Brand palette
 $spc-primary:                #e6edf3;   // near-white text
 $spc-primary-light:          #c9d6e0;
-$spc-secondary:              #d96079;   // softened red for dark mode
-$spc-secondary-light:        #e89aab;
+$spc-secondary:              #b9d3ec;   // pale navy, used for hover (was softened red #d96079)
+$spc-secondary-light:        #8fb8de;   // light navy for links and icons (was #e89aab)
 $spc-accent:                 #e59500;
 $spc-accent-light:           #f5d99a;
 $spc-accent-dark:            #a06b00;
@@ -24,6 +24,7 @@ $secondary-light:            $spc-secondary;
 $accent:                     $spc-accent;
 $accent-light:               $spc-accent-light;
 $accent-dark:                $spc-accent-dark;
+$nav-link-color:             #8fb8de;   // light navy for navbar links (matches light-mode navy)
 
 // Body
 $body-color:                 $primary-dark;
@@ -220,15 +221,15 @@ pre code {
 
 // links
 .navbar-nav .nav-link {
-    color: $secondary !important;
+    color: $nav-link-color !important;
     text-transform: uppercase;
-    letter-spacing: .1em; 
-    border-bottom: 0px hidden $secondary;    
-    margin: 0px 10px 0px 10px; 
+    letter-spacing: .1em;
+    border-bottom: 0px hidden $nav-link-color;
+    margin: 0px 10px 0px 10px;
     padding: 2px 2px 4px 2px !important;
 
     &:hover {
-      border-bottom: 1px solid $secondary !important;
+      border-bottom: 1px solid $nav-link-color !important;
       padding: 2px 2px 0px 2px !important;
     }
 }

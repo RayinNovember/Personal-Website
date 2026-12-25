@@ -74,7 +74,7 @@
     "href": "index.html",
     "title": "Ray Wang",
     "section": "",
-    "text": "I’m a data professional working at Wallick Communities where I build actionable data products. Outside of work, I’m on a continuous learning journey through statistics, machine learning, and AI — this site is where I share the projects, methods, and lessons along the way — partly so future-me can find them, and partly in case they help someone else. Learn more about me →\n\n    \n  \n\n\n\n\n\n\n\n Back to top"
+    "text": "I’m a data professional working at Wallick Communities where I build actionable data products. I’m on a continuous learning journey through data science and AI. This site is where I share what I learn and build, as a way to think things through deliberately in an age when AI makes it easy not to. Learn more about me →\n\n    \n  \n\n\n\n\n\n\n\n Back to top"
   },
   {
     "objectID": "blog/index.html",
@@ -340,14 +340,7 @@
     "href": "about/index.html",
     "title": "Ray Wang",
     "section": "",
-    "text": "Hey, I’m Ray\n\nThanks for stopping by!\nI work as a data professional at Wallick Communities, where I build products that turn data into actionable insights.\nI have a Master’s in applied statistics and I’m interested in data science, machine learning, and AI. My study and work have given me a strong foundation in data analysis, statistical modeling, and machine learning, and I enjoy exploring the ways these tools can be applied to challengingreal-world problems.\nI enjoy building descriptive reporting and analysis; The specific areas of predictive analytics that I’m interested and experienced in include predictive modeling, longitudinal analysis, survival analysis, joint modeling of longitudinal and time-to-event data, Bayesian methods, deep learning, time series, and survey analysis. I’m also interested in experimental design, causal inference, and A/B testing for prescriptive analytics.\nTools I use include Python, R, Power BI (DAX), and SQL. I’m also interested in learning more about cloud computing and AI technologies.\nTo see my learnings and projects on this site, so feel free to check out my blog and projects.\nGet in touch by sending me a note!"
-  },
-  {
-    "objectID": "about/index.html#about-me",
-    "href": "about/index.html#about-me",
-    "title": "Ray Wang",
-    "section": "About me",
-    "text": "About me\n\n\nReports and analytics by day, Python learner by night.\nMy day-to-day involves working with operational data — pulling it together, modeling it, and packaging it into reports and dashboards that help teams make decisions. I enjoy the slow craft of turning messy data into something legible.\n\n\nData Scientist ∙ Wallick Communities\n\n\n\n\nI’m always picking up new tools and ideas — currently spending a lot of time with Python, SQL, and the wider data ecosystem. I write up the things I learn (and the things that stumped me) on the blog, and the things I build show up in projects.\n\n\nCurrently learning ∙ Python & data science"
+    "text": "Hey, I’m Ray\n\nThanks for stopping by!\nI work as a data professional at Wallick Communities, where I use curiosity, data science skills, and clear communication to turn business questions into data products that deliver actionable insights.\nI have a Master’s in applied statistics and a deep interest in data science and AI. I enjoy bringing theoretical knowledge and practical tools together to solve real-world problems.\nWhat I work on\n\nBusiness insight: descriptive analysis, machine learning, time series, and longitudinal and survival analysis\nActionability: experimental design and causal inference, to move from “what happened” to “what should we do”\nMLOps: ongoing, maintainable systems that keep creating value long after the first release, not just one-time analyses\nAI: exploring how AI can help build better data products\n\nYou can find what I’m learning and building on my blog and projects pages.\nGet in touch by sending me a note!"
   },
   {
     "objectID": "about/index.html#lately",

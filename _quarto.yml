@@ -4,7 +4,7 @@ project:
 website:
   title: "Ray Wang"
   site-url: https://changruiraywang.com
-  description: "Personal portfolio of Ray Wang — Data Scientist at Wallick Communities."
+  description: "Personal portfolio of Ray Wang — Data Enthusiast."
   # favicon: assets/ray/img/logo.svg
   page-navigation: true
   back-to-top-navigation: true
@@ -54,12 +54,13 @@ website:
 format:
   html:
     theme:
-      light:
-        - cosmo
-        - assets/theme-light.scss
+      # dark is listed first, so it is the default; visitors can still switch with the toggle
       dark:
         - cosmo
         - assets/theme-dark.scss
+      light:
+        - cosmo
+        - assets/theme-light.scss
     code-link: true
     pagetitle: "{{< meta title >}}"
     lightbox: true

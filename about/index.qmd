@@ -1,12 +1,12 @@
 ---
 title: "Ray Wang"
-subtitle: "DATA SCIENTIST AT WALLICK COMMUNITIES"
-image: sidebar/avatar.svg
-image-alt: "Placeholder monogram avatar with the initials RW on a navy circle"
+subtitle: "DATA ENTHUSIAST"
+image: sidebar/avatar.jpg
+image-alt: "Portrait of Ray Wang"
 about:
   template: trestles
-  image-width: 14em
-  image-shape: rounded
+  image-width: 12em
+  image-shape: round
   id: hero-heading
   links:
     - icon: linkedin
@@ -60,19 +60,24 @@ resources:
 
 Thanks for stopping by!
 
-I work as a data professional at [Wallick Communities](https://www.wallick.com/), where I build products that turn data into actionable insights. 
+I work as a data professional at [Wallick Communities](https://www.wallick.com/), where I use curiosity, data science skills, and clear communication to turn business questions into data products that deliver actionable insights.
 
-I have a Master's in applied statistics and I'm interested in data science, machine learning, and AI. My study and work have given me a strong foundation in data analysis, statistical modeling, and machine learning, and I enjoy exploring the ways these tools can be applied to challengingreal-world problems.
+I have a Master's in applied statistics and a deep interest in data science and AI. I enjoy bringing theoretical knowledge and practical tools together to solve real-world problems.
 
-I enjoy building descriptive reporting and analysis; The specific areas of predictive analytics that I'm interested and experienced in include predictive modeling, longitudinal analysis, survival analysis, joint modeling of longitudinal and time-to-event data, Bayesian methods, deep learning, time series, and survey analysis. I'm also interested in experimental design, causal inference, and A/B testing for prescriptive analytics. 
+**What I work on**
 
-Tools I use include Python, R, Power BI (DAX), and SQL. I'm also interested in learning more about cloud computing and AI technologies.
+- **Business insight:** descriptive analysis, machine learning, time series, and longitudinal and survival analysis
+- **Actionability:** experimental design and causal inference, to move from "what happened" to "what should we do"
+- **MLOps:** ongoing, maintainable systems that keep creating value long after the first release, not just one-time analyses
+- **AI:** exploring how AI can help build better data products
 
-To see my learnings and projects on this site, so feel free to check out my [blog](../blog/index.qmd) and [projects](../project/index.qmd).
+You can find what I'm learning and building on my [blog](../blog/index.qmd) and [projects](../project/index.qmd) pages.
 
 Get in touch by [sending me a note](../contact.qmd)! {{< fa feather-pointed >}}
 
 :::
+
+<!-- About me section hidden for now; remove the comment markers to restore it.
 
 ## About me
 
@@ -101,7 +106,8 @@ I'm always picking up new tools and ideas — currently spending a lot of time w
 :::
 
 :::
-<!-- end grid -->
+end grid
+-->
 
 ## Lately ...
 

@@ -1,7 +1,7 @@
 ---
 title: "Ray Wang"
 pagetitle: "Ray Wang"
-subtitle: "DATA SCIENTIST AT WALLICK COMMUNITIES"
+subtitle: "DATA ENTHUSIAST"
 
 about:
   template: solana
@@ -30,7 +30,7 @@ resources:
 
 ::: {#hero-heading}
 
-I'm a data professional working at **Wallick Communities** where I build actionable data products. Outside of work, I'm on a continuous learning journey through statistics, machine learning, and AI — this site is where I share the projects, methods, and lessons along the way — partly so future-me can find them, and partly in case they help someone else.
+I'm a data professional working at **Wallick Communities** where I build actionable data products. I'm on a continuous learning journey through data science and AI. This site is where I share what I learn and build, as a way to think things through deliberately in an age when AI makes it easy not to.
 [Learn more about me &rarr;](about/index.qmd){.about-links .subtitle}
 
 :::
