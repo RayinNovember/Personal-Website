@@ -1,0 +1,469 @@
+---
+title: "Survival Analysis - Part 6 - Quantifying Prediction Performance"
+author: Ray Wang
+date: "2026-08-26"
+description: "Making Predictions with Time-to-Event Data and Assessing Performance."
+categories: [Statistics, Machine Learning]
+image: sidebar.webp
+toc-depth: 3
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+draft: false
+---
+
+## Introduction
+
+In this post, I will go over several measures used to assess a survival model's predictive performance: Harrell's C-index, time-dependent AUC and its integrated version (iAUC), and the Brier score and its integrated version (IBS). I then use the Brier score to compare several models on the same data set.
+
+## Harrell's C Index
+
+The intuition behind Harrell’s C-index is as follows. For patient $i$, our risk model assigns a risk score $\eta_i$. If our risk model is any good, patients who had shorter times-to-disease should have higher risk scores. Boiling this intuition down to two patients: the patient with the higher risk score should have a shorter time-to-disease.
+
+We can compute the C-index in the following way: For every pair of patients $i$ and $j$ (with $i \neq j$), look at their risk scores and times-to-event.
+
+1. If both $T_i$ and $T_j$ are not censored, then we can observe when both patients got the disease. We say that the pair $(i, j)$ is a **concordant pair** if $\eta_i > \eta_j$ and $T_i < T_j$, and it is a **discordant pair** if $\eta_i > \eta_j$ and $T_i > T_j$.
+
+2. If both $T_i$ and $T_j$ are censored, then we don't know who got the disease first (if at all), so we don't consider this pair in the computation.
+
+3. If one of $T_i$ and $T_j$ is censored, we only observe one disease. Let's say we observe patient $i$ getting disease at time $T_i$, and that $T_j$ is censored. (The same logic holds for the reverse situation.)
+
+    A. If $T_j < T_i$, then we don't know for sure who got the disease first, so we don't consider this pair in the computation.
+
+    B. If $T_j > T_i$, then we know for sure that patient $i$ got the disease first. Hence, $(i, j)$ is a **concordant pair** if $\eta_i > \eta_j$, and is a **discordant pair** if $\eta_i < \eta_j$.
+
+Harrell's C-index is simply the proportion of concordant pairs out of all valid pairs:
+
+$$
+c = \frac{\# \text{ concordant pairs}}{\# \text{ concordant pairs} + \# \text{ discordant pairs}}.
+$$
+
+The logic above can be expressed succinctly in a single formula, where $d_j = 1$ if subject $j$'s event was observed and $0$ if it was censored (adapted from [Reference 2](#references)):
+
+$$
+c = \frac{\sum_{i \neq j} \mathbf{1}\{\eta_i < \eta_j\} \mathbf{1}\{T_i > T_j\} d_j}{\sum_{i \neq j} \mathbf{1}\{T_i > T_j\} d_j}.
+$$
+
+Values of c near 0.5 indicate that the risk score predictions are no better than a coin flip in determining which patient will live longer. Values near 1 indicate that the risk scores are good at determining which of two patients will have the disease first. Values near 0 mean that the risk scores are worse than a coin flip: you might be better off concluding the opposite of what the risk scores tell you.
+
+## Time-dependent AUC and Integrated AUC
+
+The Area Under the Curve (AUC) of the ROC curve is widely used for classification models of a binary outcome. Harrell's C generalizes it: for a binary outcome the two are identical, and both answer the question "for a randomly chosen pair of subjects with different outcomes, what's the probability the model ranked them correctly?" For survival data, a pair is ranked correctly when the subject with the higher predicted risk has the event first. That is:
+
+$$
+C = \text{AUC} = P(\text{higher predicted risk for the subject who had the event first})
+$$
+
+In the case of survival analysis, Harrell's C provides a global measure of the model's ability to distinguish between subjects who have the event and those who don't. It doesn't assess the model's discriminating ability at a specific time point. The idea of time-dependent AUC is to pick a time point $t$ and treat the event status (event happened or not) *by* that time point as the binary outcome. Time-dependent AUC asks: "for subjects who had the event by $t$ vs. those still event-free at $t$, how well does the model's predicted survival probability at $t$ separate the two groups?"
+
+### Inverse Probability of Censoring Weights (IPCW)
+
+When computing time-dependent AUC, we need to classify subjects as having event or event-free at time $t$. The problem is that censored subjects — those who left the study before time $t$ — have an unknown true status and would have to be excluded. Excluding them creates bias. If censored subjects are systematically different from those who remain observable, excluding them distorts the AUC calculation.
+
+The solution (Graf et al. 1999 [Reference 7](#references), extended by Gerds & Schumacher 2006 [Reference 8](#references)) is to reweight uncensored observations to compensate for the unobservable ones. Each subject receives a weight inversely proportional to their probability of *not being censored* at their observation time:
+
+$$
+w_i = \frac{1}{\hat{G}(t_i)}
+$$
+
+where $\hat{G}(t)$ is the Kaplan–Meier estimate of the censoring survival function — the probability of remaining uncensored up to time $t$.
+
+To illustrate the idea, say we have 5 subjects and we want to compute AUC at $t = 365$ days:
+
+| Subject | Time      | Status     |
+|---------|-----------|------------|
+| A       | 90 days   | Event      |
+| B       | 180 days  | Censored   |
+| C       | 270 days  | Event      |
+| D       | 365 days  | Event-free |
+| E       | 365 days  | Event-free |
+
+With IPCW, instead of simply dropping B, we estimate the censoring distribution $\hat{G}(t)$ with Kaplan–Meier, treating censoring as the "event". The only censoring happens at day 180, when 4 subjects (B, C, D and E) are still under observation, so $\hat{G}(t) = 1$ before day 180 and $\hat{G}(t) = 3/4 = 0.75$ from day 180 on.
+
+Each subject whose status at day 365 is known gets the weight $1/\hat{G}$, evaluated at their event time if they had the event, and at $t = 365$ if they are still event-free:
+
+| Subject | Status at day 365 | Weight |
+|---------|-------------------|--------|
+| A       | Event (day 90)    | $1/\hat{G}(90) = 1$ |
+| B       | Unknown (censored at day 180) | $0$ |
+| C       | Event (day 270)   | $1/\hat{G}(270) = 1.33$ |
+| D       | Event-free        | $1/\hat{G}(365) = 1.33$ |
+| E       | Event-free        | $1/\hat{G}(365) = 1.33$ |
+
+A had its event before any censoring happened, so it needs no correction. C, D and E were all still under observation when B was lost, so each is upweighted to stand in for B. The weights add up to 5, the original number of subjects: B's share is spread across the subjects who, like B, were still being followed at day 180. In general, a subject with a low probability of avoiding censoring gets a higher weight — they are doing more representational work in the calculation.
+
+IPCW does not recover subject B's true outcome. It reweights the observed subjects so that the calculation still reflects the full population, accounting for those who were lost.
+
+It's worth noting that the key assumption of IPCW is that **censoring is independent of the outcome given covariates** (non-informative censoring).
+
+### Integrated AUC (iAUC)
+
+Computing time-dependent AUC at a single time point tells us how well the model discriminates at that specific horizon. But we often want a single summary of discrimination across the *entire* follow-up period. That is what the Integrated AUC (iAUC) provides.
+
+#### Definition
+
+On continuous time, the iAUC is defined as:
+
+$$
+\text{iAUC} = \int \text{AUC}(t) \cdot w(t) \, dt
+$$
+
+where $w(t)$ is the weight of $AUC(t)$. Note that this is different from the IPCW for subjects introduced in the previous section.
+
+In practice, since AUC is evaluated at a set of time points $t_1, t_2, \ldots, t_k$, the Integrated AUC is calculated as:
+
+$$
+\text{iAUC} = \frac{\sum_{j=1}^{k} \text{AUC}(t_j) \cdot w_j}{\sum_{j=1}^{k} w_j}
+$$
+
+where $w_j$ is the weight for the AUC at time $t_j$. The weights $w(t)$ are not arbitrary — Heagerty and Zheng (2005) [Reference 9](#references) showed that under the setting $w(t) \propto f(t) \cdot S(t)$, where $f(t)$ is the marginal density of event times and $S(t)$ is the survival function, iAUC becomes equivalent to concordance — the probability that the model correctly ranks two randomly chosen subjects by their event times — connecting it directly to Harrell's C-statistic.
+
+Unlike Harrell's C — which uses a single risk score per subject and implicitly averages over all pairs — iAUC respects the fact that predicted survival probabilities change over time. A model that discriminates well at 100 days but poorly at 400 days will show this pattern in the AUC curve, and the iAUC will reflect both.
+
+Therefore, it's recommended that one always plot the AUC curve alongside reporting iAUC. The summary statistic tells you *how much* discrimination the model has overall; the curve tells you *when*.
+
+## Brier Score
+
+The Brier score can be thought of as the survival analysis analogue of the mean squared error in traditional regression analysis. It is the average squared distance between the predicted survival probability and the observed survival status. In the absence of censoring, it can be expressed as:
+
+$$
+B(t) = \frac{1}{N}\sum^N_{i=1}(\hat{S}_{it}-Y_{it})^2
+$$
+
+where $\hat{S}_{it}$ is the predicted survival probability of subject $i$ at time $t$, and $Y_{it}$ is the observed survival status of subject $i$ at time $t$ (1 if still event-free, 0 otherwise).
+
+When censoring exists, the squared distances need to be weighted using IPCW. A model that predicts 0.5 for everyone scores 0.25, so a Brier score below 0.25 is commonly used as a rough benchmark for a useful model; lower is better.
+
+Like time-dependent AUC, there is one Brier score for each time point. The IPCW-weighted Brier score at a fixed horizon $T$ is:
+
+$$
+\text{BS}(T) = \frac{1}{n} \sum_{i=1}^{n} \left[
+  \frac{(0 - \hat{S}(T \mid x_i))^2 \cdot \mathbf{1}(t_i \leq T,\, \delta_i = 1)}{\hat{G}(t_i)}
+  +
+  \frac{(1 - \hat{S}(T \mid x_i))^2 \cdot \mathbf{1}(t_i > T)}{\hat{G}(T)}
+\right]
+$$
+
+where $\hat{S}(T \mid x_i)$ is the predicted survival probability of subject $i$ at $T$, and $\delta_i = 1$ if the event was observed. The terms correspond to:
+
+- **Events before $T$**: subjects who experienced the event by the horizon, upweighted by $1/\hat{G}(t_i)$ to represent censored subjects who "would have" had the event.
+- **Survivors past $T$**: subjects still event-free at $T$ (whether censored after $T$ or still under follow-up), weighted by $1/\hat{G}(T)$.
+- Subjects censored *before* $T$ contribute nothing — their outcome is unknown.
+
+To evaluate predictive accuracy across all time points, as with time-dependent AUC, we can either plot the Brier scores over time or calculate a summary score, the Integrated Brier Score (IBS).
+
+### Integrated Brier Score
+
+Because choosing a single horizon $T$ is arbitrary, it is common to integrate over time:
+
+$$
+\text{IBS} = \frac{1}{t_{\max} - t_{\min}} \int_{t_{\min}}^{t_{\max}} \text{BS}(t)\, dt
+$$
+
+## Case Study — Model Comparison
+
+### Data and Setup
+
+The dataset used in this case study is a subset of the [SUPPORT study](https://hbiostat.org/data/repo/support2csv.zip) (Study to Understand Prognoses and Preferences for Outcomes and Risks of Treatments), a prospective cohort study of seriously ill hospitalized adults. The outcome of interest is time to death, with right-censoring for patients who survived the study period.
+
+After preprocessing, the analytic dataset contains **335 patients** (154 deaths), split 50/50 into training and test sets. The training set has approximately 78 observed deaths across 13 predictors — an Events-Per-Variable (EPV) ratio of ~6, below the commonly recommended threshold of 10. The predictors include age, sex, disease group (`dzgroup`), number of comorbidities, coma score, ADL scale, race, and several physiologic measurements (mean blood pressure, heart rate, respiratory rate, temperature, creatinine).
+
+::: {.callout-tip title="Reproducibility"}
+Every random step in the code below uses a fixed seed (`random_state=1234` / `seed=1234`), so re-running it gives identical results. The results in this post were produced with Python packages scikit-survival 0.28.0, lifelines 0.30.3, xgboost 3.2.0, scikit-learn 1.9.1, numpy 2.4.6 and pandas 2.3.3. Other versions may give slightly different numbers.
+:::
+
+```{python}
+#| code-fold: true
+#| eval: false
+#| code-summary: "Imports and helper functions"
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sksurv.ensemble import RandomSurvivalForest, GradientBoostingSurvivalAnalysis
+from sksurv.linear_model import CoxPHSurvivalAnalysis
+from sksurv.metrics import brier_score, integrated_brier_score
+from lifelines import WeibullAFTFitter, LogNormalAFTFitter
+from patsy import dmatrix
+import xgboost as xgb
+import matplotlib.pyplot as plt
+
+def make_surv_array(df, time_col='event_time', event_col='death'):
+    return np.array(
+        [(bool(e), t) for e, t in zip(df[event_col], df[time_col])],
+        dtype=[("event", bool), ('time', float)]
+    )
+
+def surv_probs_from_sksurv(model, X, times):
+    """RSF, Cox PH, GBM — predict_survival_function returns StepFunction objects"""
+    surv_fns = model.predict_survival_function(X)
+    return np.array([
+        np.interp(times, fn.x, fn.y) for fn in surv_fns
+    ])
+
+def surv_probs_from_lifelines(model, X, times):
+    """Weibull AFT, Log-normal AFT — predict_survival_function returns a DataFrame"""
+    sf = model.predict_survival_function(X)
+    return np.array([
+        np.interp(times, sf.index, sf.iloc[:, i]) for i in range(sf.shape[1])
+    ])
+
+def xgb_aft_surv_probs(model, dmatrix, eval_times, scale=1.0):
+    """XGBoost AFT with extreme-value (Weibull) loss — S(t) = exp(-exp((log(t)-mu)/scale))"""
+    log_time_pred = model.predict(dmatrix)
+    return np.array([
+        np.exp(-np.exp((np.log(eval_times) - mu) / scale))
+        for mu in log_time_pred
+    ])
+```
+
+```{python}
+#| code-fold: true
+#| eval: false
+#| code-summary: "Data preparation"
+
+acute = pd.read_csv('acute_clean.csv')
+
+cat_cols = ["sex", "dzgroup", "race2"]
+num_cols = ["age", "num_co", "scoma", "adlsc", "meanbp", "hrt", "resp", "temp", "crea"]
+
+train_data, test_data = train_test_split(acute, test_size=0.5, random_state=1234)
+train_data = train_data.rename(columns={'num.co': 'num_co'})
+test_data  = test_data.rename(columns={'num.co': 'num_co'})
+
+# one-hot encode categoricals for sksurv models
+train_enc = pd.get_dummies(train_data[cat_cols + num_cols], drop_first=True)
+test_enc  = pd.get_dummies(test_data[cat_cols + num_cols],  drop_first=True)
+train_enc, test_enc = train_enc.align(test_enc, join="left", axis=1, fill_value=0)
+
+# scaled features for XGBoost AFT
+scaler = StandardScaler()
+train_enc_scaled = pd.DataFrame(scaler.fit_transform(train_enc), columns=train_enc.columns)
+test_enc_scaled  = pd.DataFrame(scaler.transform(test_enc),      columns=test_enc.columns)
+
+y_train = make_surv_array(train_data)
+y_test  = make_surv_array(test_data)
+
+# spline feature matrices for Weibull (spline) — natural cubic splines via patsy
+formula_all = (
+    "cr(age, df=3) + sex + dzgroup + num_co + scoma "
+    "+ adlsc + I(adlsc**2) + race2 "
+    "+ cr(meanbp, df=3) + cr(hrt, df=3) "
+    "+ cr(resp, df=3) + cr(temp, df=3) + cr(crea, df=3) - 1"
+)
+X_all_train = dmatrix(formula_all, train_data, return_type="dataframe")
+X_all_test  = dmatrix(formula_all, test_data,  return_type="dataframe")
+```
+
+### Models Compared
+
+Seven models are fit on the training set and evaluated on the held-out test set:
+
+| Model | Family | Key choices |
+|---|---|---|
+| Random Survival Forest | Non-parametric | 500 trees, `max_leaf_nodes=3` |
+| Cox PH | Semi-parametric | Ridge penalty α=10 (see note below) |
+| Weibull AFT (linear) | Parametric | Selected predictors, linear terms |
+| Weibull AFT (spline) | Parametric | All predictors, natural cubic splines |
+| Log-normal AFT | Parametric | Selected predictors, linear terms |
+| GBM (Cox) | Semi-parametric | 200 rounds, depth 4, subsample 0.8 |
+| XGBoost AFT | Tree-based (parametric loss) | Weibull loss; unstable on this dataset — shown for reference only |
+
+::: {.callout-note}
+Unpenalized Cox PH predicted near-zero survival for virtually all test subjects beyond day 156 — a consequence of the Breslow baseline hazard accumulating excessive hazard when EPV ≈ 6 inflates the coefficients. A ridge penalty of α = 10 shrinks the coefficients toward zero, anchoring the baseline survival function closer to the Kaplan–Meier estimate and restoring calibration.
+:::
+
+```{python}
+#| code-fold: true
+#| eval: false
+#| code-summary: "Model fitting"
+
+# 1. Random Survival Forest
+rsf = RandomSurvivalForest(
+    n_estimators=500, max_features="sqrt",
+    max_leaf_nodes=3, random_state=1234, n_jobs=-1
+)
+rsf.fit(train_enc, y_train)
+
+# 2. Cox PH — ridge penalty α=10 required; unpenalized Cox collapses at EPV≈6
+cox = CoxPHSurvivalAnalysis(ties="efron", alpha=10.0)
+cox.fit(train_enc, y_train)
+
+# 3. Weibull AFT — linear terms, selected predictors
+weibull_linear = WeibullAFTFitter()
+weibull_linear.fit(
+    train_data[["event_time","death","age","dzgroup","num_co","race2","temp","crea"]],
+    duration_col="event_time", event_col="death",
+    formula="age + C(dzgroup) + num_co + race2 + temp + crea"
+)
+
+# 4. Weibull AFT — natural cubic splines on all continuous predictors
+weibull_all = WeibullAFTFitter()
+weibull_all.fit(
+    pd.concat([X_all_train, train_data[["event_time","death"]]], axis=1),
+    duration_col="event_time", event_col="death"
+)
+
+# 5. Log-normal AFT
+lognormal = LogNormalAFTFitter()
+lognormal.fit(
+    train_data[["event_time","death","age","dzgroup","num_co","race2","adlsc"]],
+    duration_col="event_time", event_col="death",
+    formula="age + C(dzgroup) + num_co + race2 + adlsc"
+)
+
+# 6. GBM (Cox partial likelihood)
+gbm = GradientBoostingSurvivalAnalysis(
+    n_estimators=200, learning_rate=0.05,
+    max_depth=4, subsample=0.8, random_state=1234
+)
+gbm.fit(train_enc, y_train)
+
+# 7. XGBoost AFT — Weibull (extreme-value) loss
+def make_aft_bounds(df, time_col='event_time', event_col='death'):
+    lower = df[time_col].values.astype(float)
+    upper = df[time_col].values.astype(float)
+    upper[df[event_col] == 0] = np.inf  # censored: unknown upper bound
+    return lower, upper
+
+dtrain_aft = xgb.DMatrix(train_enc_scaled)
+lower, upper = make_aft_bounds(train_data)
+dtrain_aft.set_float_info('label_lower_bound', lower)
+dtrain_aft.set_float_info('label_upper_bound', upper)
+
+params_aft = {
+    'objective':                   'survival:aft',
+    'aft_loss_distribution':       'extreme',
+    'aft_loss_distribution_scale': 1.0,
+    'eval_metric':                 'aft-nloglik',
+    'learning_rate':               0.01,
+    'max_depth':                   2,
+    'reg_lambda':                  10,
+    'base_score':                  5.0,   # log(~150 days) — sensible midpoint
+    'seed':                        1234,
+}
+
+model_aft_xgb = xgb.train(params_aft, dtrain_aft, num_boost_round=500, verbose_eval=100)
+```
+
+### Results
+
+```{python}
+#| code-fold: true
+#| eval: false
+#| code-summary: "Brier score evaluation and plot"
+
+eval_times = np.percentile(test_data["event_time"], np.linspace(5, 95, 19))
+
+probs_rsf         = surv_probs_from_sksurv(rsf, test_enc, eval_times)
+probs_cox         = surv_probs_from_sksurv(cox, test_enc, eval_times)
+probs_weibull_lin = surv_probs_from_lifelines(
+    weibull_linear, test_data[["age","dzgroup","num_co","race2","temp","crea"]], eval_times
+)
+probs_weibull_all = surv_probs_from_lifelines(weibull_all, X_all_test, eval_times)
+probs_lognormal   = surv_probs_from_lifelines(
+    lognormal, test_data[["age","dzgroup","num_co","race2","adlsc"]], eval_times
+)
+probs_gbm         = surv_probs_from_sksurv(gbm, test_enc, eval_times)
+probs_xgb_aft     = xgb_aft_surv_probs(
+    model_aft_xgb, xgb.DMatrix(test_enc_scaled), eval_times
+)
+
+models = {
+    "RSF":              probs_rsf,
+    "Cox PH":           probs_cox,
+    "Weibull (linear)": probs_weibull_lin,
+    "Weibull (spline)": probs_weibull_all,
+    "Log-normal":       probs_lognormal,
+    "GBM (Cox)":        probs_gbm,
+    "XGBoost AFT":      probs_xgb_aft,
+}
+
+brier_scores = {}
+ibs_scores   = {}
+for name, probs in models.items():
+    times_out, bs = brier_score(y_train, y_test, probs, eval_times)
+    ibs           = integrated_brier_score(y_train, y_test, probs, eval_times)
+    brier_scores[name] = bs
+    ibs_scores[name]   = ibs
+    t0, t1   = int(times_out[0]), int(times_out[-1])
+    bs0, bs1 = bs[0], bs[-1]
+    print(f"{name:<22} IBS = {ibs:.4f}  |  Brier @ t=[{t0},{t1}] = [{bs0:.4f}, {bs1:.4f}]")
+
+fig, ax = plt.subplots(figsize=(10, 5))
+colors = {}
+for name, bs in brier_scores.items():
+    line, = ax.plot(eval_times, bs, label=f"{name} (IBS={ibs_scores[name]:.3f})")
+    colors[name] = line.get_color()
+
+# label each curve's IBS at its right end, nudging labels apart so they don't overlap
+min_gap = 0.012
+label_y = {}
+for name in sorted(brier_scores, key=lambda n: brier_scores[n][-1]):
+    y = brier_scores[name][-1]
+    if label_y:
+        y = max(y, max(label_y.values()) + min_gap)
+    label_y[name] = y
+for name, y in label_y.items():
+    ax.annotate(
+        f"{ibs_scores[name]:.3f}",
+        xy=(eval_times[-1], brier_scores[name][-1]),
+        xytext=(eval_times[-1] * 1.02, y),
+        textcoords="data",
+        color=colors[name],
+        va="center",
+        fontsize=8
+    )
+
+ax.axhline(0.25, color="grey", linestyle="--", linewidth=0.8, label="0.25 threshold")
+ax.set_xlim(right=eval_times[-1] * 1.15)
+ax.set_xlabel("Time (days)")
+ax.set_ylabel("Brier Score")
+ax.set_title("Time-Dependent Brier Score by Model")
+ax.legend(fontsize=8)
+plt.tight_layout()
+plt.savefig("brier_score_plot.png", dpi=150)
+plt.show()
+```
+
+![Time-Dependent Brier Score by Model](brier_score_plot.png)
+
+The Integrated Brier Score summarizes each curve in a single number (lower is better):
+
+| Model | IBS | Brier at day 14 | Brier at day 1,692 |
+|---|---|---|---|
+| Weibull (linear) | **0.161** | 0.050 | 0.121 |
+| Log-normal | 0.163 | 0.048 | 0.127 |
+| Weibull (spline) | 0.178 | 0.051 | 0.148 |
+| Cox PH (ridge) | 0.196 | 0.052 | 0.274 |
+| RSF | 0.200 | 0.050 | 0.182 |
+| GBM (Cox) | 0.206 | 0.053 | 0.150 |
+| XGBoost AFT | 0.397 | 0.054 | 0.548 |
+
+: Integrated Brier Score by model, sorted from best to worst {#tbl-ibs}
+
+Six of the seven models stay below the 0.25 threshold for almost the entire follow-up period, indicating meaningful predictive signal. XGBoost AFT is the exception: it separates from the other models after about day 140, crosses 0.25 around day 240, reaches 0.40 by day 590 and ends at 0.55 — most likely a result of training instability on a small dataset. Cox PH also jumps above the threshold (0.27) at the very last time point, day 1,692. Few subjects are still at risk that late, so Brier scores at the tail are noisy; the IBS, which averages over the whole period, is a more reliable summary than any single point.
+
+**Parametric models lead.** The linear Weibull AFT and log-normal AFT achieve the lowest Brier scores across virtually the entire time range: they hold around 0.17–0.19 through the middle of follow-up and fall to 0.12–0.13 by the end. Despite using considerably more parameters, the spline Weibull does slightly *worse* than its simpler linear counterpart (IBS 0.178 vs. 0.161) — a textbook illustration of overfitting when EPV is low.
+
+**Tree-based models are competitive but not dominant.** RSF tracks closely with the regularized Cox PH through most of the follow-up, staying around 0.20–0.22. GBM is the weakest of the six from about day 140 to day 1,100, hovering between 0.22 and 0.235, before dropping to 0.15 at the end.
+
+### Takeaway
+
+On a dataset of this size, model flexibility looks more like a liability than an asset. The parametric AFT models — which encode strong distributional assumptions but have very few free parameters — outperform or match the tree-based methods that are often presumed to be more powerful. The practical lesson: **choose model complexity in proportion to the information available in the data**. With only ~80 training events, a simple, well-specified parametric model is a strong baseline that a flexible model has to beat, not the other way around.
+
+Two caveats keep this from being a general verdict. First, the comparison rests on a single 50/50 train/test split, and the gaps between the top models are small (an IBS of 0.161 vs. 0.163 for the two best), so a different split, or repeated cross-validation, could reorder them. Second, the RSF was restricted to three leaves per tree (`max_leaf_nodes=3`), which limits how much structure it can learn; a tuned forest might close some of the gap.
+
+## References
+
+1. F. E. Harrell Jr. [*Regression Modeling Strategies: With Applications to Linear Models, Logistic and Ordinal Regression, and Survival Analysis*](https://link.springer.com/book/10.1007/978-3-319-19425-7). Springer, 2015.
+2. N. Pantoja-Galicia, O. I. Okereke, D. Blacker, R. A. Betensky. [Concordance Measures and Time-Dependent ROC Methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC9523576/). *Biostatistics & Epidemiology*, 5(2):232–249, 2021.
+3. S. Y. Park, J. E. Park, H. Kim, S. H. Park. [Review of Statistical Methods for Evaluating the Performance of Survival or Other Time-to-Event Prediction Models (from Conventional to Deep Learning Approaches)](https://pubmed.ncbi.nlm.nih.gov/34269532/). *Korean Journal of Radiology*, 22(10):1697–1707, 2021.
+4. [What is Harrell's C-index?](https://statisticaloddsandends.wordpress.com/2019/10/26/what-is-harrells-c-index/) — Statistical Odds & Ends, 2019.
+5. [Brier Score and Integrated Brier Score](https://square.github.io/pysurvival/metrics/brier_score.html) — PySurvival documentation.
+6. [`roc_auc_survival()`](https://yardstick.tidymodels.org/reference/roc_auc_survival.html) — yardstick (tidymodels) documentation.
+7. E. Graf, C. Schmoor, W. Sauerbrei, M. Schumacher. [Assessment and comparison of prognostic classification schemes for survival data](https://pubmed.ncbi.nlm.nih.gov/10474158/). *Statistics in Medicine*, 18(17–18):2529–2545, 1999.
+8. T. A. Gerds, M. Schumacher. [Consistent estimation of the expected Brier score in general survival models with right-censored event times](https://pubmed.ncbi.nlm.nih.gov/17240660/). *Biometrical Journal*, 48(6):1029–1040, 2006.
+9. P. J. Heagerty, Y. Zheng. [Survival model predictive accuracy and ROC curves](https://pubmed.ncbi.nlm.nih.gov/15737082/). *Biometrics*, 61(1):92–105, 2005.

@@ -5762,6 +5762,1409 @@ Introduction.”</span> November 26. <a href="https://changruiraywang.com/blog/2
   <media:content url="https://changruiraywang.com/blog/2026-11-26-meta-prophet/three_component.png" medium="image" type="image/png" height="133" width="144"/>
 </item>
 <item>
+  <title>Survival Analysis - Part 6 - Quantifying Prediction Performance</title>
+  <dc:creator>Ray Wang</dc:creator>
+  <link>https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/</link>
+  <description><![CDATA[ 
+
+
+<!-- source: https://github.com/gadenbuie/garrickadenbuie-com/blob/main/_partials/title-block-link-buttons/title-block.html -->
+<!-- 
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title"> 
+-->
+<!-- <header id="title-block-header" class="quarto-title-block default page-columns"> -->
+<!-- <div class="quarto-title page-columns page-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);"> -->
+
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>In this post, I will go over several measures used to assess a survival model’s predictive performance: Harrell’s C-index, time-dependent AUC and its integrated version (iAUC), and the Brier score and its integrated version (IBS). I then use the Brier score to compare several models on the same data set.</p>
+</section>
+<section id="harrells-c-index" class="level2">
+<h2 class="anchored" data-anchor-id="harrells-c-index">Harrell’s C Index</h2>
+<p>The intuition behind Harrell’s C-index is as follows. For patient <img src="https://latex.codecogs.com/png.latex?i">, our risk model assigns a risk score <img src="https://latex.codecogs.com/png.latex?%5Ceta_i">. If our risk model is any good, patients who had shorter times-to-disease should have higher risk scores. Boiling this intuition down to two patients: the patient with the higher risk score should have a shorter time-to-disease.</p>
+<p>We can compute the C-index in the following way: For every pair of patients <img src="https://latex.codecogs.com/png.latex?i"> and <img src="https://latex.codecogs.com/png.latex?j"> (with <img src="https://latex.codecogs.com/png.latex?i%20%5Cneq%20j">), look at their risk scores and times-to-event.</p>
+<ol type="1">
+<li><p>If both <img src="https://latex.codecogs.com/png.latex?T_i"> and <img src="https://latex.codecogs.com/png.latex?T_j"> are not censored, then we can observe when both patients got the disease. We say that the pair <img src="https://latex.codecogs.com/png.latex?(i,%20j)"> is a <strong>concordant pair</strong> if <img src="https://latex.codecogs.com/png.latex?%5Ceta_i%20%3E%20%5Ceta_j"> and <img src="https://latex.codecogs.com/png.latex?T_i%20%3C%20T_j">, and it is a <strong>discordant pair</strong> if <img src="https://latex.codecogs.com/png.latex?%5Ceta_i%20%3E%20%5Ceta_j"> and <img src="https://latex.codecogs.com/png.latex?T_i%20%3E%20T_j">.</p></li>
+<li><p>If both <img src="https://latex.codecogs.com/png.latex?T_i"> and <img src="https://latex.codecogs.com/png.latex?T_j"> are censored, then we don’t know who got the disease first (if at all), so we don’t consider this pair in the computation.</p></li>
+<li><p>If one of <img src="https://latex.codecogs.com/png.latex?T_i"> and <img src="https://latex.codecogs.com/png.latex?T_j"> is censored, we only observe one disease. Let’s say we observe patient <img src="https://latex.codecogs.com/png.latex?i"> getting disease at time <img src="https://latex.codecogs.com/png.latex?T_i">, and that <img src="https://latex.codecogs.com/png.latex?T_j"> is censored. (The same logic holds for the reverse situation.)</p>
+<p>A. If <img src="https://latex.codecogs.com/png.latex?T_j%20%3C%20T_i">, then we don’t know for sure who got the disease first, so we don’t consider this pair in the computation.</p>
+<p>B. If <img src="https://latex.codecogs.com/png.latex?T_j%20%3E%20T_i">, then we know for sure that patient <img src="https://latex.codecogs.com/png.latex?i"> got the disease first. Hence, <img src="https://latex.codecogs.com/png.latex?(i,%20j)"> is a <strong>concordant pair</strong> if <img src="https://latex.codecogs.com/png.latex?%5Ceta_i%20%3E%20%5Ceta_j">, and is a <strong>discordant pair</strong> if <img src="https://latex.codecogs.com/png.latex?%5Ceta_i%20%3C%20%5Ceta_j">.</p></li>
+</ol>
+<p>Harrell’s C-index is simply the proportion of concordant pairs out of all valid pairs:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0Ac%20=%20%5Cfrac%7B%5C#%20%5Ctext%7B%20concordant%20pairs%7D%7D%7B%5C#%20%5Ctext%7B%20concordant%20pairs%7D%20+%20%5C#%20%5Ctext%7B%20discordant%20pairs%7D%7D.%0A"></p>
+<p>The logic above can be expressed succinctly in a single formula, where <img src="https://latex.codecogs.com/png.latex?d_j%20=%201"> if subject <img src="https://latex.codecogs.com/png.latex?j">’s event was observed and <img src="https://latex.codecogs.com/png.latex?0"> if it was censored (adapted from Reference 2):</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0Ac%20=%20%5Cfrac%7B%5Csum_%7Bi%20%5Cneq%20j%7D%20%5Cmathbf%7B1%7D%5C%7B%5Ceta_i%20%3C%20%5Ceta_j%5C%7D%20%5Cmathbf%7B1%7D%5C%7BT_i%20%3E%20T_j%5C%7D%20d_j%7D%7B%5Csum_%7Bi%20%5Cneq%20j%7D%20%5Cmathbf%7B1%7D%5C%7BT_i%20%3E%20T_j%5C%7D%20d_j%7D.%0A"></p>
+<p>Values of c near 0.5 indicate that the risk score predictions are no better than a coin flip in determining which patient will live longer. Values near 1 indicate that the risk scores are good at determining which of two patients will have the disease first. Values near 0 mean that the risk scores are worse than a coin flip: you might be better off concluding the opposite of what the risk scores tell you.</p>
+</section>
+<section id="time-dependent-auc-and-integrated-auc" class="level2">
+<h2 class="anchored" data-anchor-id="time-dependent-auc-and-integrated-auc">Time-dependent AUC and Integrated AUC</h2>
+<p>The Area Under the Curve (AUC) of the ROC curve is widely used for classification models of a binary outcome. Harrell’s C generalizes it: for a binary outcome the two are identical, and both answer the question “for a randomly chosen pair of subjects with different outcomes, what’s the probability the model ranked them correctly?” For survival data, a pair is ranked correctly when the subject with the higher predicted risk has the event first. That is:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0AC%20=%20%5Ctext%7BAUC%7D%20=%20P(%5Ctext%7Bhigher%20predicted%20risk%20for%20the%20subject%20who%20had%20the%20event%20first%7D)%0A"></p>
+<p>In the case of survival analysis, Harrell’s C provides a global measure of the model’s ability to distinguish between subjects who have the event and those who don’t. It doesn’t assess the model’s discriminating ability at a specific time point. The idea of time-dependent AUC is to pick a time point <img src="https://latex.codecogs.com/png.latex?t"> and treat the event status (event happened or not) <em>by</em> that time point as the binary outcome. Time-dependent AUC asks: “for subjects who had the event by <img src="https://latex.codecogs.com/png.latex?t"> vs.&nbsp;those still event-free at <img src="https://latex.codecogs.com/png.latex?t">, how well does the model’s predicted survival probability at <img src="https://latex.codecogs.com/png.latex?t"> separate the two groups?”</p>
+<section id="inverse-probability-of-censoring-weights-ipcw" class="level3">
+<h3 class="anchored" data-anchor-id="inverse-probability-of-censoring-weights-ipcw">Inverse Probability of Censoring Weights (IPCW)</h3>
+<p>When computing time-dependent AUC, we need to classify subjects as having event or event-free at time <img src="https://latex.codecogs.com/png.latex?t">. The problem is that censored subjects — those who left the study before time <img src="https://latex.codecogs.com/png.latex?t"> — have an unknown true status and would have to be excluded. Excluding them creates bias. If censored subjects are systematically different from those who remain observable, excluding them distorts the AUC calculation.</p>
+<p>The solution (Graf et al.&nbsp;1999 Reference 7, extended by Gerds &amp; Schumacher 2006 Reference 8) is to reweight uncensored observations to compensate for the unobservable ones. Each subject receives a weight inversely proportional to their probability of <em>not being censored</em> at their observation time:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0Aw_i%20=%20%5Cfrac%7B1%7D%7B%5Chat%7BG%7D(t_i)%7D%0A"></p>
+<p>where <img src="https://latex.codecogs.com/png.latex?%5Chat%7BG%7D(t)"> is the Kaplan–Meier estimate of the censoring survival function — the probability of remaining uncensored up to time <img src="https://latex.codecogs.com/png.latex?t">.</p>
+<p>To illustrate the idea, say we have 5 subjects and we want to compute AUC at <img src="https://latex.codecogs.com/png.latex?t%20=%20365"> days:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Subject</th>
+<th>Time</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>90 days</td>
+<td>Event</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>180 days</td>
+<td>Censored</td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>270 days</td>
+<td>Event</td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>365 days</td>
+<td>Event-free</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>365 days</td>
+<td>Event-free</td>
+</tr>
+</tbody>
+</table>
+<p>With IPCW, instead of simply dropping B, we estimate the censoring distribution <img src="https://latex.codecogs.com/png.latex?%5Chat%7BG%7D(t)"> with Kaplan–Meier, treating censoring as the “event”. The only censoring happens at day 180, when 4 subjects (B, C, D and E) are still under observation, so <img src="https://latex.codecogs.com/png.latex?%5Chat%7BG%7D(t)%20=%201"> before day 180 and <img src="https://latex.codecogs.com/png.latex?%5Chat%7BG%7D(t)%20=%203/4%20=%200.75"> from day 180 on.</p>
+<p>Each subject whose status at day 365 is known gets the weight <img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D">, evaluated at their event time if they had the event, and at <img src="https://latex.codecogs.com/png.latex?t%20=%20365"> if they are still event-free:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Subject</th>
+<th>Status at day 365</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Event (day 90)</td>
+<td><img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(90)%20=%201"></td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>Unknown (censored at day 180)</td>
+<td><img src="https://latex.codecogs.com/png.latex?0"></td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Event (day 270)</td>
+<td><img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(270)%20=%201.33"></td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>Event-free</td>
+<td><img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(365)%20=%201.33"></td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>Event-free</td>
+<td><img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(365)%20=%201.33"></td>
+</tr>
+</tbody>
+</table>
+<p>A had its event before any censoring happened, so it needs no correction. C, D and E were all still under observation when B was lost, so each is upweighted to stand in for B. The weights add up to 5, the original number of subjects: B’s share is spread across the subjects who, like B, were still being followed at day 180. In general, a subject with a low probability of avoiding censoring gets a higher weight — they are doing more representational work in the calculation.</p>
+<p>IPCW does not recover subject B’s true outcome. It reweights the observed subjects so that the calculation still reflects the full population, accounting for those who were lost.</p>
+<p>It’s worth noting that the key assumption of IPCW is that <strong>censoring is independent of the outcome given covariates</strong> (non-informative censoring).</p>
+</section>
+<section id="integrated-auc-iauc" class="level3">
+<h3 class="anchored" data-anchor-id="integrated-auc-iauc">Integrated AUC (iAUC)</h3>
+<p>Computing time-dependent AUC at a single time point tells us how well the model discriminates at that specific horizon. But we often want a single summary of discrimination across the <em>entire</em> follow-up period. That is what the Integrated AUC (iAUC) provides.</p>
+<section id="definition" class="level4">
+<h4 class="anchored" data-anchor-id="definition">Definition</h4>
+<p>On continuous time, the iAUC is defined as:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0A%5Ctext%7BiAUC%7D%20=%20%5Cint%20%5Ctext%7BAUC%7D(t)%20%5Ccdot%20w(t)%20%5C,%20dt%0A"></p>
+<p>where <img src="https://latex.codecogs.com/png.latex?w(t)"> is the weight of <img src="https://latex.codecogs.com/png.latex?AUC(t)">. Note that this is different from the IPCW for subjects introduced in the previous section.</p>
+<p>In practice, since AUC is evaluated at a set of time points <img src="https://latex.codecogs.com/png.latex?t_1,%20t_2,%20%5Cldots,%20t_k">, the Integrated AUC is calculated as:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0A%5Ctext%7BiAUC%7D%20=%20%5Cfrac%7B%5Csum_%7Bj=1%7D%5E%7Bk%7D%20%5Ctext%7BAUC%7D(t_j)%20%5Ccdot%20w_j%7D%7B%5Csum_%7Bj=1%7D%5E%7Bk%7D%20w_j%7D%0A"></p>
+<p>where <img src="https://latex.codecogs.com/png.latex?w_j"> is the weight for the AUC at time <img src="https://latex.codecogs.com/png.latex?t_j">. The weights <img src="https://latex.codecogs.com/png.latex?w(t)"> are not arbitrary — Heagerty and Zheng (2005) Reference 9 showed that under the setting <img src="https://latex.codecogs.com/png.latex?w(t)%20%5Cpropto%20f(t)%20%5Ccdot%20S(t)">, where <img src="https://latex.codecogs.com/png.latex?f(t)"> is the marginal density of event times and <img src="https://latex.codecogs.com/png.latex?S(t)"> is the survival function, iAUC becomes equivalent to concordance — the probability that the model correctly ranks two randomly chosen subjects by their event times — connecting it directly to Harrell’s C-statistic.</p>
+<p>Unlike Harrell’s C — which uses a single risk score per subject and implicitly averages over all pairs — iAUC respects the fact that predicted survival probabilities change over time. A model that discriminates well at 100 days but poorly at 400 days will show this pattern in the AUC curve, and the iAUC will reflect both.</p>
+<p>Therefore, it’s recommended that one always plot the AUC curve alongside reporting iAUC. The summary statistic tells you <em>how much</em> discrimination the model has overall; the curve tells you <em>when</em>.</p>
+</section>
+</section>
+</section>
+<section id="brier-score" class="level2">
+<h2 class="anchored" data-anchor-id="brier-score">Brier Score</h2>
+<p>The Brier score can be thought of as the survival analysis analogue of the mean squared error in traditional regression analysis. It is the average squared distance between the predicted survival probability and the observed survival status. In the absence of censoring, it can be expressed as:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0AB(t)%20=%20%5Cfrac%7B1%7D%7BN%7D%5Csum%5EN_%7Bi=1%7D(%5Chat%7BS%7D_%7Bit%7D-Y_%7Bit%7D)%5E2%0A"></p>
+<p>where <img src="https://latex.codecogs.com/png.latex?%5Chat%7BS%7D_%7Bit%7D"> is the predicted survival probability of subject <img src="https://latex.codecogs.com/png.latex?i"> at time <img src="https://latex.codecogs.com/png.latex?t">, and <img src="https://latex.codecogs.com/png.latex?Y_%7Bit%7D"> is the observed survival status of subject <img src="https://latex.codecogs.com/png.latex?i"> at time <img src="https://latex.codecogs.com/png.latex?t"> (1 if still event-free, 0 otherwise).</p>
+<p>When censoring exists, the squared distances need to be weighted using IPCW. A model that predicts 0.5 for everyone scores 0.25, so a Brier score below 0.25 is commonly used as a rough benchmark for a useful model; lower is better.</p>
+<p>Like time-dependent AUC, there is one Brier score for each time point. The IPCW-weighted Brier score at a fixed horizon <img src="https://latex.codecogs.com/png.latex?T"> is:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0A%5Ctext%7BBS%7D(T)%20=%20%5Cfrac%7B1%7D%7Bn%7D%20%5Csum_%7Bi=1%7D%5E%7Bn%7D%20%5Cleft%5B%0A%20%20%5Cfrac%7B(0%20-%20%5Chat%7BS%7D(T%20%5Cmid%20x_i))%5E2%20%5Ccdot%20%5Cmathbf%7B1%7D(t_i%20%5Cleq%20T,%5C,%20%5Cdelta_i%20=%201)%7D%7B%5Chat%7BG%7D(t_i)%7D%0A%20%20+%0A%20%20%5Cfrac%7B(1%20-%20%5Chat%7BS%7D(T%20%5Cmid%20x_i))%5E2%20%5Ccdot%20%5Cmathbf%7B1%7D(t_i%20%3E%20T)%7D%7B%5Chat%7BG%7D(T)%7D%0A%5Cright%5D%0A"></p>
+<p>where <img src="https://latex.codecogs.com/png.latex?%5Chat%7BS%7D(T%20%5Cmid%20x_i)"> is the predicted survival probability of subject <img src="https://latex.codecogs.com/png.latex?i"> at <img src="https://latex.codecogs.com/png.latex?T">, and <img src="https://latex.codecogs.com/png.latex?%5Cdelta_i%20=%201"> if the event was observed. The terms correspond to:</p>
+<ul>
+<li><strong>Events before <img src="https://latex.codecogs.com/png.latex?T"></strong>: subjects who experienced the event by the horizon, upweighted by <img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(t_i)"> to represent censored subjects who “would have” had the event.</li>
+<li><strong>Survivors past <img src="https://latex.codecogs.com/png.latex?T"></strong>: subjects still event-free at <img src="https://latex.codecogs.com/png.latex?T"> (whether censored after <img src="https://latex.codecogs.com/png.latex?T"> or still under follow-up), weighted by <img src="https://latex.codecogs.com/png.latex?1/%5Chat%7BG%7D(T)">.</li>
+<li>Subjects censored <em>before</em> <img src="https://latex.codecogs.com/png.latex?T"> contribute nothing — their outcome is unknown.</li>
+</ul>
+<p>To evaluate predictive accuracy across all time points, as with time-dependent AUC, we can either plot the Brier scores over time or calculate a summary score, the Integrated Brier Score (IBS).</p>
+<section id="integrated-brier-score" class="level3">
+<h3 class="anchored" data-anchor-id="integrated-brier-score">Integrated Brier Score</h3>
+<p>Because choosing a single horizon <img src="https://latex.codecogs.com/png.latex?T"> is arbitrary, it is common to integrate over time:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0A%5Ctext%7BIBS%7D%20=%20%5Cfrac%7B1%7D%7Bt_%7B%5Cmax%7D%20-%20t_%7B%5Cmin%7D%7D%20%5Cint_%7Bt_%7B%5Cmin%7D%7D%5E%7Bt_%7B%5Cmax%7D%7D%20%5Ctext%7BBS%7D(t)%5C,%20dt%0A"></p>
+</section>
+</section>
+<section id="case-study-model-comparison" class="level2">
+<h2 class="anchored" data-anchor-id="case-study-model-comparison">Case Study — Model Comparison</h2>
+<section id="data-and-setup" class="level3">
+<h3 class="anchored" data-anchor-id="data-and-setup">Data and Setup</h3>
+<p>The dataset used in this case study is a subset of the <a href="https://hbiostat.org/data/repo/support2csv.zip">SUPPORT study</a> (Study to Understand Prognoses and Preferences for Outcomes and Risks of Treatments), a prospective cohort study of seriously ill hospitalized adults. The outcome of interest is time to death, with right-censoring for patients who survived the study period.</p>
+<p>After preprocessing, the analytic dataset contains <strong>335 patients</strong> (154 deaths), split 50/50 into training and test sets. The training set has approximately 78 observed deaths across 13 predictors — an Events-Per-Variable (EPV) ratio of ~6, below the commonly recommended threshold of 10. The predictors include age, sex, disease group (<code>dzgroup</code>), number of comorbidities, coma score, ADL scale, race, and several physiologic measurements (mean blood pressure, heart rate, respiratory rate, temperature, creatinine).</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Reproducibility
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Every random step in the code below uses a fixed seed (<code>random_state=1234</code> / <code>seed=1234</code>), so re-running it gives identical results. The results in this post were produced with Python packages scikit-survival 0.28.0, lifelines 0.30.3, xgboost 3.2.0, scikit-learn 1.9.1, numpy 2.4.6 and pandas 2.3.3. Other versions may give slightly different numbers.</p>
+</div>
+</div>
+<div id="3c28f276" class="cell" data-execution_count="1">
+<details class="code-fold">
+<summary>Imports and helper functions</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> numpy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> np</span>
+<span id="cb1-2"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> pandas <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> pd</span>
+<span id="cb1-3"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> sklearn.model_selection <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> train_test_split</span>
+<span id="cb1-4"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> sklearn.preprocessing <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> StandardScaler</span>
+<span id="cb1-5"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> sksurv.ensemble <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> RandomSurvivalForest, GradientBoostingSurvivalAnalysis</span>
+<span id="cb1-6"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> sksurv.linear_model <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> CoxPHSurvivalAnalysis</span>
+<span id="cb1-7"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> sksurv.metrics <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> brier_score, integrated_brier_score</span>
+<span id="cb1-8"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> lifelines <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> WeibullAFTFitter, LogNormalAFTFitter</span>
+<span id="cb1-9"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">from</span> patsy <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> dmatrix</span>
+<span id="cb1-10"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> xgboost <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> xgb</span>
+<span id="cb1-11"><span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">import</span> matplotlib.pyplot <span class="im" style="color: #00769E;
+background-color: null;
+font-style: inherit;">as</span> plt</span>
+<span id="cb1-12"></span>
+<span id="cb1-13"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> make_surv_array(df, time_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'event_time'</span>, event_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'death'</span>):</span>
+<span id="cb1-14">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.array(</span>
+<span id="cb1-15">        [(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">bool</span>(e), t) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> e, t <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">zip</span>(df[event_col], df[time_col])],</span>
+<span id="cb1-16">        dtype<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>[(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event"</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">bool</span>), (<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'time'</span>, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>)]</span>
+<span id="cb1-17">    )</span>
+<span id="cb1-18"></span>
+<span id="cb1-19"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> surv_probs_from_sksurv(model, X, times):</span>
+<span id="cb1-20">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""RSF, Cox PH, GBM — predict_survival_function returns StepFunction objects"""</span></span>
+<span id="cb1-21">    surv_fns <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> model.predict_survival_function(X)</span>
+<span id="cb1-22">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.array([</span>
+<span id="cb1-23">        np.interp(times, fn.x, fn.y) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> fn <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> surv_fns</span>
+<span id="cb1-24">    ])</span>
+<span id="cb1-25"></span>
+<span id="cb1-26"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> surv_probs_from_lifelines(model, X, times):</span>
+<span id="cb1-27">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""Weibull AFT, Log-normal AFT — predict_survival_function returns a DataFrame"""</span></span>
+<span id="cb1-28">    sf <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> model.predict_survival_function(X)</span>
+<span id="cb1-29">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.array([</span>
+<span id="cb1-30">        np.interp(times, sf.index, sf.iloc[:, i]) <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> i <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">range</span>(sf.shape[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>])</span>
+<span id="cb1-31">    ])</span>
+<span id="cb1-32"></span>
+<span id="cb1-33"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> xgb_aft_surv_probs(model, dmatrix, eval_times, scale<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.0</span>):</span>
+<span id="cb1-34">    <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">"""XGBoost AFT with extreme-value (Weibull) loss — S(t) = exp(-exp((log(t)-mu)/scale))"""</span></span>
+<span id="cb1-35">    log_time_pred <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> model.predict(dmatrix)</span>
+<span id="cb1-36">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> np.array([</span>
+<span id="cb1-37">        np.exp(<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span>np.exp((np.log(eval_times) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> mu) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">/</span> scale))</span>
+<span id="cb1-38">        <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> mu <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> log_time_pred</span>
+<span id="cb1-39">    ])</span></code></pre></div></div>
+</details>
+</div>
+<div id="c43fc613" class="cell" data-execution_count="2">
+<details class="code-fold">
+<summary>Data preparation</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1">acute <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.read_csv(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'acute_clean.csv'</span>)</span>
+<span id="cb2-2"></span>
+<span id="cb2-3">cat_cols <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sex"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dzgroup"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"race2"</span>]</span>
+<span id="cb2-4">num_cols <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> [<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"num_co"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"scoma"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"adlsc"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"meanbp"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"hrt"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"resp"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"temp"</span>, <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"crea"</span>]</span>
+<span id="cb2-5"></span>
+<span id="cb2-6">train_data, test_data <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> train_test_split(acute, test_size<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.5</span>, random_state<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1234</span>)</span>
+<span id="cb2-7">train_data <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> train_data.rename(columns<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>{<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'num.co'</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'num_co'</span>})</span>
+<span id="cb2-8">test_data  <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> test_data.rename(columns<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>{<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'num.co'</span>: <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'num_co'</span>})</span>
+<span id="cb2-9"></span>
+<span id="cb2-10"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># one-hot encode categoricals for sksurv models</span></span>
+<span id="cb2-11">train_enc <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.get_dummies(train_data[cat_cols <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> num_cols], drop_first<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb2-12">test_enc  <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.get_dummies(test_data[cat_cols <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> num_cols],  drop_first<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="va" style="color: #111111;
+background-color: null;
+font-style: inherit;">True</span>)</span>
+<span id="cb2-13">train_enc, test_enc <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> train_enc.align(test_enc, join<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"left"</span>, axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>, fill_value<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>)</span>
+<span id="cb2-14"></span>
+<span id="cb2-15"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># scaled features for XGBoost AFT</span></span>
+<span id="cb2-16">scaler <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> StandardScaler()</span>
+<span id="cb2-17">train_enc_scaled <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame(scaler.fit_transform(train_enc), columns<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>train_enc.columns)</span>
+<span id="cb2-18">test_enc_scaled  <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> pd.DataFrame(scaler.transform(test_enc),      columns<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>test_enc.columns)</span>
+<span id="cb2-19"></span>
+<span id="cb2-20">y_train <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> make_surv_array(train_data)</span>
+<span id="cb2-21">y_test  <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> make_surv_array(test_data)</span>
+<span id="cb2-22"></span>
+<span id="cb2-23"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># spline feature matrices for Weibull (spline) — natural cubic splines via patsy</span></span>
+<span id="cb2-24">formula_all <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (</span>
+<span id="cb2-25">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"cr(age, df=3) + sex + dzgroup + num_co + scoma "</span></span>
+<span id="cb2-26">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"+ adlsc + I(adlsc**2) + race2 "</span></span>
+<span id="cb2-27">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"+ cr(meanbp, df=3) + cr(hrt, df=3) "</span></span>
+<span id="cb2-28">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"+ cr(resp, df=3) + cr(temp, df=3) + cr(crea, df=3) - 1"</span></span>
+<span id="cb2-29">)</span>
+<span id="cb2-30">X_all_train <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> dmatrix(formula_all, train_data, return_type<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dataframe"</span>)</span>
+<span id="cb2-31">X_all_test  <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> dmatrix(formula_all, test_data,  return_type<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dataframe"</span>)</span></code></pre></div></div>
+</details>
+</div>
+</section>
+<section id="models-compared" class="level3">
+<h3 class="anchored" data-anchor-id="models-compared">Models Compared</h3>
+<p>Seven models are fit on the training set and evaluated on the held-out test set:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Family</th>
+<th>Key choices</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Random Survival Forest</td>
+<td>Non-parametric</td>
+<td>500 trees, <code>max_leaf_nodes=3</code></td>
+</tr>
+<tr class="even">
+<td>Cox PH</td>
+<td>Semi-parametric</td>
+<td>Ridge penalty α=10 (see note below)</td>
+</tr>
+<tr class="odd">
+<td>Weibull AFT (linear)</td>
+<td>Parametric</td>
+<td>Selected predictors, linear terms</td>
+</tr>
+<tr class="even">
+<td>Weibull AFT (spline)</td>
+<td>Parametric</td>
+<td>All predictors, natural cubic splines</td>
+</tr>
+<tr class="odd">
+<td>Log-normal AFT</td>
+<td>Parametric</td>
+<td>Selected predictors, linear terms</td>
+</tr>
+<tr class="even">
+<td>GBM (Cox)</td>
+<td>Semi-parametric</td>
+<td>200 rounds, depth 4, subsample 0.8</td>
+</tr>
+<tr class="odd">
+<td>XGBoost AFT</td>
+<td>Tree-based (parametric loss)</td>
+<td>Weibull loss; unstable on this dataset — shown for reference only</td>
+</tr>
+</tbody>
+</table>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Unpenalized Cox PH predicted near-zero survival for virtually all test subjects beyond day 156 — a consequence of the Breslow baseline hazard accumulating excessive hazard when EPV ≈ 6 inflates the coefficients. A ridge penalty of α = 10 shrinks the coefficients toward zero, anchoring the baseline survival function closer to the Kaplan–Meier estimate and restoring calibration.</p>
+</div>
+</div>
+<div id="657f0750" class="cell" data-execution_count="3">
+<details class="code-fold">
+<summary>Model fitting</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 1. Random Survival Forest</span></span>
+<span id="cb3-2">rsf <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> RandomSurvivalForest(</span>
+<span id="cb3-3">    n_estimators<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">500</span>, max_features<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"sqrt"</span>,</span>
+<span id="cb3-4">    max_leaf_nodes<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">3</span>, random_state<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1234</span>, n_jobs<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span></span>
+<span id="cb3-5">)</span>
+<span id="cb3-6">rsf.fit(train_enc, y_train)</span>
+<span id="cb3-7"></span>
+<span id="cb3-8"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 2. Cox PH — ridge penalty α=10 required; unpenalized Cox collapses at EPV≈6</span></span>
+<span id="cb3-9">cox <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> CoxPHSurvivalAnalysis(ties<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"efron"</span>, alpha<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10.0</span>)</span>
+<span id="cb3-10">cox.fit(train_enc, y_train)</span>
+<span id="cb3-11"></span>
+<span id="cb3-12"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 3. Weibull AFT — linear terms, selected predictors</span></span>
+<span id="cb3-13">weibull_linear <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> WeibullAFTFitter()</span>
+<span id="cb3-14">weibull_linear.fit(</span>
+<span id="cb3-15">    train_data[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dzgroup"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"num_co"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"race2"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"temp"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"crea"</span>]],</span>
+<span id="cb3-16">    duration_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>, event_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span>,</span>
+<span id="cb3-17">    formula<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age + C(dzgroup) + num_co + race2 + temp + crea"</span></span>
+<span id="cb3-18">)</span>
+<span id="cb3-19"></span>
+<span id="cb3-20"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 4. Weibull AFT — natural cubic splines on all continuous predictors</span></span>
+<span id="cb3-21">weibull_all <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> WeibullAFTFitter()</span>
+<span id="cb3-22">weibull_all.fit(</span>
+<span id="cb3-23">    pd.concat([X_all_train, train_data[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span>]]], axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>),</span>
+<span id="cb3-24">    duration_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>, event_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span></span>
+<span id="cb3-25">)</span>
+<span id="cb3-26"></span>
+<span id="cb3-27"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 5. Log-normal AFT</span></span>
+<span id="cb3-28">lognormal <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> LogNormalAFTFitter()</span>
+<span id="cb3-29">lognormal.fit(</span>
+<span id="cb3-30">    train_data[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dzgroup"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"num_co"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"race2"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"adlsc"</span>]],</span>
+<span id="cb3-31">    duration_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>, event_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"death"</span>,</span>
+<span id="cb3-32">    formula<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age + C(dzgroup) + num_co + race2 + adlsc"</span></span>
+<span id="cb3-33">)</span>
+<span id="cb3-34"></span>
+<span id="cb3-35"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 6. GBM (Cox partial likelihood)</span></span>
+<span id="cb3-36">gbm <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> GradientBoostingSurvivalAnalysis(</span>
+<span id="cb3-37">    n_estimators<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">200</span>, learning_rate<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.05</span>,</span>
+<span id="cb3-38">    max_depth<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">4</span>, subsample<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>, random_state<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1234</span></span>
+<span id="cb3-39">)</span>
+<span id="cb3-40">gbm.fit(train_enc, y_train)</span>
+<span id="cb3-41"></span>
+<span id="cb3-42"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># 7. XGBoost AFT — Weibull (extreme-value) loss</span></span>
+<span id="cb3-43"><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">def</span> make_aft_bounds(df, time_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'event_time'</span>, event_col<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'death'</span>):</span>
+<span id="cb3-44">    lower <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df[time_col].values.astype(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>)</span>
+<span id="cb3-45">    upper <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> df[time_col].values.astype(<span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">float</span>)</span>
+<span id="cb3-46">    upper[df[event_col] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">==</span> <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.inf  <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># censored: unknown upper bound</span></span>
+<span id="cb3-47">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">return</span> lower, upper</span>
+<span id="cb3-48"></span>
+<span id="cb3-49">dtrain_aft <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> xgb.DMatrix(train_enc_scaled)</span>
+<span id="cb3-50">lower, upper <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> make_aft_bounds(train_data)</span>
+<span id="cb3-51">dtrain_aft.set_float_info(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'label_lower_bound'</span>, lower)</span>
+<span id="cb3-52">dtrain_aft.set_float_info(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'label_upper_bound'</span>, upper)</span>
+<span id="cb3-53"></span>
+<span id="cb3-54">params_aft <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb3-55">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'objective'</span>:                   <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'survival:aft'</span>,</span>
+<span id="cb3-56">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'aft_loss_distribution'</span>:       <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'extreme'</span>,</span>
+<span id="cb3-57">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'aft_loss_distribution_scale'</span>: <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.0</span>,</span>
+<span id="cb3-58">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'eval_metric'</span>:                 <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'aft-nloglik'</span>,</span>
+<span id="cb3-59">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'learning_rate'</span>:               <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.01</span>,</span>
+<span id="cb3-60">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'max_depth'</span>:                   <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>,</span>
+<span id="cb3-61">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'reg_lambda'</span>:                  <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>,</span>
+<span id="cb3-62">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'base_score'</span>:                  <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5.0</span>,   <span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># log(~150 days) — sensible midpoint</span></span>
+<span id="cb3-63">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">'seed'</span>:                        <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1234</span>,</span>
+<span id="cb3-64">}</span>
+<span id="cb3-65"></span>
+<span id="cb3-66">model_aft_xgb <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> xgb.train(params_aft, dtrain_aft, num_boost_round<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">500</span>, verbose_eval<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">100</span>)</span></code></pre></div></div>
+</details>
+</div>
+</section>
+<section id="results" class="level3">
+<h3 class="anchored" data-anchor-id="results">Results</h3>
+<div id="59dd37c4" class="cell" data-execution_count="4">
+<details class="code-fold">
+<summary>Brier score evaluation and plot</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1">eval_times <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> np.percentile(test_data[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"event_time"</span>], np.linspace(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">95</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">19</span>))</span>
+<span id="cb4-2"></span>
+<span id="cb4-3">probs_rsf         <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_sksurv(rsf, test_enc, eval_times)</span>
+<span id="cb4-4">probs_cox         <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_sksurv(cox, test_enc, eval_times)</span>
+<span id="cb4-5">probs_weibull_lin <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_lifelines(</span>
+<span id="cb4-6">    weibull_linear, test_data[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dzgroup"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"num_co"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"race2"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"temp"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"crea"</span>]], eval_times</span>
+<span id="cb4-7">)</span>
+<span id="cb4-8">probs_weibull_all <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_lifelines(weibull_all, X_all_test, eval_times)</span>
+<span id="cb4-9">probs_lognormal   <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_lifelines(</span>
+<span id="cb4-10">    lognormal, test_data[[<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"age"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"dzgroup"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"num_co"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"race2"</span>,<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"adlsc"</span>]], eval_times</span>
+<span id="cb4-11">)</span>
+<span id="cb4-12">probs_gbm         <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> surv_probs_from_sksurv(gbm, test_enc, eval_times)</span>
+<span id="cb4-13">probs_xgb_aft     <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> xgb_aft_surv_probs(</span>
+<span id="cb4-14">    model_aft_xgb, xgb.DMatrix(test_enc_scaled), eval_times</span>
+<span id="cb4-15">)</span>
+<span id="cb4-16"></span>
+<span id="cb4-17">models <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {</span>
+<span id="cb4-18">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"RSF"</span>:              probs_rsf,</span>
+<span id="cb4-19">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Cox PH"</span>:           probs_cox,</span>
+<span id="cb4-20">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Weibull (linear)"</span>: probs_weibull_lin,</span>
+<span id="cb4-21">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Weibull (spline)"</span>: probs_weibull_all,</span>
+<span id="cb4-22">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Log-normal"</span>:       probs_lognormal,</span>
+<span id="cb4-23">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"GBM (Cox)"</span>:        probs_gbm,</span>
+<span id="cb4-24">    <span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"XGBoost AFT"</span>:      probs_xgb_aft,</span>
+<span id="cb4-25">}</span>
+<span id="cb4-26"></span>
+<span id="cb4-27">brier_scores <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {}</span>
+<span id="cb4-28">ibs_scores   <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {}</span>
+<span id="cb4-29"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, probs <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> models.items():</span>
+<span id="cb4-30">    times_out, bs <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> brier_score(y_train, y_test, probs, eval_times)</span>
+<span id="cb4-31">    ibs           <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> integrated_brier_score(y_train, y_test, probs, eval_times)</span>
+<span id="cb4-32">    brier_scores[name] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> bs</span>
+<span id="cb4-33">    ibs_scores[name]   <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> ibs</span>
+<span id="cb4-34">    t0, t1   <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">int</span>(times_out[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>]), <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">int</span>(times_out[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>])</span>
+<span id="cb4-35">    bs0, bs1 <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> bs[<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>], bs[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]</span>
+<span id="cb4-36">    <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">print</span>(<span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:&lt;22}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> IBS = </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>ibs<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">  |  Brier @ t=[</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>t0<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">,</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>t1<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">] = [</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>bs0<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">, </span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>bs1<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.4f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">]"</span>)</span>
+<span id="cb4-37"></span>
+<span id="cb4-38">fig, ax <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> plt.subplots(figsize<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">10</span>, <span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">5</span>))</span>
+<span id="cb4-39">colors <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {}</span>
+<span id="cb4-40"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, bs <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> brier_scores.items():</span>
+<span id="cb4-41">    line, <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> ax.plot(eval_times, bs, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>name<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;"> (IBS=</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>ibs_scores[name]<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">)"</span>)</span>
+<span id="cb4-42">    colors[name] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> line.get_color()</span>
+<span id="cb4-43"></span>
+<span id="cb4-44"><span class="co" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;"># label each curve's IBS at its right end, nudging labels apart so they don't overlap</span></span>
+<span id="cb4-45">min_gap <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.012</span></span>
+<span id="cb4-46">label_y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> {}</span>
+<span id="cb4-47"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">sorted</span>(brier_scores, key<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">lambda</span> n: brier_scores[n][<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]):</span>
+<span id="cb4-48">    y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> brier_scores[name][<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]</span>
+<span id="cb4-49">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">if</span> label_y:</span>
+<span id="cb4-50">        y <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>(y, <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">max</span>(label_y.values()) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">+</span> min_gap)</span>
+<span id="cb4-51">    label_y[name] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> y</span>
+<span id="cb4-52"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">for</span> name, y <span class="kw" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">in</span> label_y.items():</span>
+<span id="cb4-53">    ax.annotate(</span>
+<span id="cb4-54">        <span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">f"</span><span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">{</span>ibs_scores[name]<span class="sc" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">:.3f}</span><span class="ss" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"</span>,</span>
+<span id="cb4-55">        xy<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>(eval_times[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>], brier_scores[name][<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>]),</span>
+<span id="cb4-56">        xytext<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>(eval_times[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.02</span>, y),</span>
+<span id="cb4-57">        textcoords<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"data"</span>,</span>
+<span id="cb4-58">        color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>colors[name],</span>
+<span id="cb4-59">        va<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"center"</span>,</span>
+<span id="cb4-60">        fontsize<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">8</span></span>
+<span id="cb4-61">    )</span>
+<span id="cb4-62"></span>
+<span id="cb4-63">ax.axhline(<span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.25</span>, color<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"grey"</span>, linestyle<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"--"</span>, linewidth<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0.8</span>, label<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"0.25 threshold"</span>)</span>
+<span id="cb4-64">ax.set_xlim(right<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span>eval_times[<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1</span>] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">*</span> <span class="fl" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">1.15</span>)</span>
+<span id="cb4-65">ax.set_xlabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Time (days)"</span>)</span>
+<span id="cb4-66">ax.set_ylabel(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Brier Score"</span>)</span>
+<span id="cb4-67">ax.set_title(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"Time-Dependent Brier Score by Model"</span>)</span>
+<span id="cb4-68">ax.legend(fontsize<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">8</span>)</span>
+<span id="cb4-69">plt.tight_layout()</span>
+<span id="cb4-70">plt.savefig(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"brier_score_plot.png"</span>, dpi<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">150</span>)</span>
+<span id="cb4-71">plt.show()</span></code></pre></div></div>
+</details>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="brier_score_plot.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Time-Dependent Brier Score by Model"><img src="https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/brier_score_plot.png" class="img-fluid figure-img" alt="Time-Dependent Brier Score by Model"></a></p>
+<figcaption>Time-Dependent Brier Score by Model</figcaption>
+</figure>
+</div>
+<p>The Integrated Brier Score summarizes each curve in a single number (lower is better):</p>
+<div id="tbl-ibs" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-ibs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Integrated Brier Score by model, sorted from best to worst
+</figcaption>
+<div aria-describedby="tbl-ibs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>IBS</th>
+<th>Brier at day 14</th>
+<th>Brier at day 1,692</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Weibull (linear)</td>
+<td><strong>0.161</strong></td>
+<td>0.050</td>
+<td>0.121</td>
+</tr>
+<tr class="even">
+<td>Log-normal</td>
+<td>0.163</td>
+<td>0.048</td>
+<td>0.127</td>
+</tr>
+<tr class="odd">
+<td>Weibull (spline)</td>
+<td>0.178</td>
+<td>0.051</td>
+<td>0.148</td>
+</tr>
+<tr class="even">
+<td>Cox PH (ridge)</td>
+<td>0.196</td>
+<td>0.052</td>
+<td>0.274</td>
+</tr>
+<tr class="odd">
+<td>RSF</td>
+<td>0.200</td>
+<td>0.050</td>
+<td>0.182</td>
+</tr>
+<tr class="even">
+<td>GBM (Cox)</td>
+<td>0.206</td>
+<td>0.053</td>
+<td>0.150</td>
+</tr>
+<tr class="odd">
+<td>XGBoost AFT</td>
+<td>0.397</td>
+<td>0.054</td>
+<td>0.548</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>Six of the seven models stay below the 0.25 threshold for almost the entire follow-up period, indicating meaningful predictive signal. XGBoost AFT is the exception: it separates from the other models after about day 140, crosses 0.25 around day 240, reaches 0.40 by day 590 and ends at 0.55 — most likely a result of training instability on a small dataset. Cox PH also jumps above the threshold (0.27) at the very last time point, day 1,692. Few subjects are still at risk that late, so Brier scores at the tail are noisy; the IBS, which averages over the whole period, is a more reliable summary than any single point.</p>
+<p><strong>Parametric models lead.</strong> The linear Weibull AFT and log-normal AFT achieve the lowest Brier scores across virtually the entire time range: they hold around 0.17–0.19 through the middle of follow-up and fall to 0.12–0.13 by the end. Despite using considerably more parameters, the spline Weibull does slightly <em>worse</em> than its simpler linear counterpart (IBS 0.178 vs.&nbsp;0.161) — a textbook illustration of overfitting when EPV is low.</p>
+<p><strong>Tree-based models are competitive but not dominant.</strong> RSF tracks closely with the regularized Cox PH through most of the follow-up, staying around 0.20–0.22. GBM is the weakest of the six from about day 140 to day 1,100, hovering between 0.22 and 0.235, before dropping to 0.15 at the end.</p>
+</section>
+<section id="takeaway" class="level3">
+<h3 class="anchored" data-anchor-id="takeaway">Takeaway</h3>
+<p>On a dataset of this size, model flexibility looks more like a liability than an asset. The parametric AFT models — which encode strong distributional assumptions but have very few free parameters — outperform or match the tree-based methods that are often presumed to be more powerful. The practical lesson: <strong>choose model complexity in proportion to the information available in the data</strong>. With only ~80 training events, a simple, well-specified parametric model is a strong baseline that a flexible model has to beat, not the other way around.</p>
+<p>Two caveats keep this from being a general verdict. First, the comparison rests on a single 50/50 train/test split, and the gaps between the top models are small (an IBS of 0.161 vs.&nbsp;0.163 for the two best), so a different split, or repeated cross-validation, could reorder them. Second, the RSF was restricted to three leaves per tree (<code>max_leaf_nodes=3</code>), which limits how much structure it can learn; a tuned forest might close some of the gap.</p>
+</section>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ol type="1">
+<li>F. E. Harrell Jr.&nbsp;<a href="https://link.springer.com/book/10.1007/978-3-319-19425-7"><em>Regression Modeling Strategies: With Applications to Linear Models, Logistic and Ordinal Regression, and Survival Analysis</em></a>. Springer, 2015.</li>
+<li>N. Pantoja-Galicia, O. I. Okereke, D. Blacker, R. A. Betensky. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9523576/">Concordance Measures and Time-Dependent ROC Methods</a>. <em>Biostatistics &amp; Epidemiology</em>, 5(2):232–249, 2021.</li>
+<li>S. Y. Park, J. E. Park, H. Kim, S. H. Park. <a href="https://pubmed.ncbi.nlm.nih.gov/34269532/">Review of Statistical Methods for Evaluating the Performance of Survival or Other Time-to-Event Prediction Models (from Conventional to Deep Learning Approaches)</a>. <em>Korean Journal of Radiology</em>, 22(10):1697–1707, 2021.</li>
+<li><a href="https://statisticaloddsandends.wordpress.com/2019/10/26/what-is-harrells-c-index/">What is Harrell’s C-index?</a> — Statistical Odds &amp; Ends, 2019.</li>
+<li><a href="https://square.github.io/pysurvival/metrics/brier_score.html">Brier Score and Integrated Brier Score</a> — PySurvival documentation.</li>
+<li><a href="https://yardstick.tidymodels.org/reference/roc_auc_survival.html"><code>roc_auc_survival()</code></a> — yardstick (tidymodels) documentation.</li>
+<li>E. Graf, C. Schmoor, W. Sauerbrei, M. Schumacher. <a href="https://pubmed.ncbi.nlm.nih.gov/10474158/">Assessment and comparison of prognostic classification schemes for survival data</a>. <em>Statistics in Medicine</em>, 18(17–18):2529–2545, 1999.</li>
+<li>T. A. Gerds, M. Schumacher. <a href="https://pubmed.ncbi.nlm.nih.gov/17240660/">Consistent estimation of the expected Brier score in general survival models with right-censored event times</a>. <em>Biometrical Journal</em>, 48(6):1029–1040, 2006.</li>
+<li>P. J. Heagerty, Y. Zheng. <a href="https://pubmed.ncbi.nlm.nih.gov/15737082/">Survival model predictive accuracy and ROC curves</a>. <em>Biometrics</em>, 61(1):92–105, 2005.</li>
+</ol>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a><div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" id="quarto-reuse"><h2 class="anchored quarto-appendix-heading">Reuse</h2><div class="quarto-appendix-contents"><div><a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div></div></section><section class="quarto-appendix-contents" id="quarto-citation"><h2 class="anchored quarto-appendix-heading">Citation</h2><div><div class="quarto-appendix-secondary-label">For attribution, please cite this work as:</div><div id="ref-wang2026" class="csl-entry quarto-appendix-citeas">
+Wang, Ray. 2026. <span>“Survival Analysis - Part 6 - Quantifying
+Prediction Performance.”</span> August 26. <a href="https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/">https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/</a>.
+</div></div></section></div> ]]></description>
+  <category>Statistics</category>
+  <category>Machine Learning</category>
+  <guid>https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/</guid>
+  <pubDate>Wed, 26 Aug 2026 04:00:00 GMT</pubDate>
+  <media:content url="https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/sidebar.webp" medium="image" type="image/webp"/>
+</item>
+<item>
   <title>Survival Analysis - Part 5 - Tree-based Models</title>
   <dc:creator>Ray Wang</dc:creator>
   <link>https://changruiraywang.com/blog/2026-08-16-survival-trees/</link>

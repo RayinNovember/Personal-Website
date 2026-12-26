@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Ray Wang">
+<meta name="dcterms.date" content="2026-08-26">
+<meta name="description" content="Making Predictions with Time-to-Event Data and Assessing Performance.">
+
+<title>Survival Analysis - Part 6 - Quantifying Prediction Performance – Ray Wang</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64ebb001c9d1dfa6b938783d93504fa9.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-5147b5e0683c0cbb752f120b372423d4.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-4c25ece1acad5356b89f2da44c3d446b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-fe5b7175f4812c882d0cd047ea374f57.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/all.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/fontawesome6-1.2.0/latex-fontsize.css" rel="stylesheet">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-fixed quarto-dark"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = true;
+    const darkModeDefault = authorPrefersDark;
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Ray Wang</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../about/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../blog/index.html"> 
+<span class="menu-text">Blog</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../project/index.html"> 
+<span class="menu-text">Projects</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../portfolio/index.html"> 
+<span class="menu-text">Portfolio</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+    <a href="https://github.com/" title="" class="quarto-navigation-tool px-1" aria-label=""><i class="bi bi-github"></i></a>
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns">
+<div id="title-block-header-title" class="quarto-title page-columns page-full page-layout-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);">
+<h1 class="title">Survival Analysis - Part 6 - Quantifying Prediction Performance</h1>
+    <div class="quarto-categories">
+        <div class="quarto-category">Statistics</div>
+        <div class="quarto-category">Machine Learning</div>
+      </div>
+  </div>
+
+<div>
+  <div id="title-block-title-desc" class="description pt-4">
+    Making Predictions with Time-to-Event Data and Assessing Performance.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Ray Wang </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">August 26, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+
+</header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#harrells-c-index" id="toc-harrells-c-index" class="nav-link" data-scroll-target="#harrells-c-index">Harrell’s C Index</a></li>
+  <li><a href="#time-dependent-auc-and-integrated-auc" id="toc-time-dependent-auc-and-integrated-auc" class="nav-link" data-scroll-target="#time-dependent-auc-and-integrated-auc">Time-dependent AUC and Integrated AUC</a>
+  <ul class="collapse">
+  <li><a href="#inverse-probability-of-censoring-weights-ipcw" id="toc-inverse-probability-of-censoring-weights-ipcw" class="nav-link" data-scroll-target="#inverse-probability-of-censoring-weights-ipcw">Inverse Probability of Censoring Weights (IPCW)</a></li>
+  <li><a href="#integrated-auc-iauc" id="toc-integrated-auc-iauc" class="nav-link" data-scroll-target="#integrated-auc-iauc">Integrated AUC (iAUC)</a></li>
+  </ul></li>
+  <li><a href="#brier-score" id="toc-brier-score" class="nav-link" data-scroll-target="#brier-score">Brier Score</a>
+  <ul class="collapse">
+  <li><a href="#integrated-brier-score" id="toc-integrated-brier-score" class="nav-link" data-scroll-target="#integrated-brier-score">Integrated Brier Score</a></li>
+  </ul></li>
+  <li><a href="#case-study-model-comparison" id="toc-case-study-model-comparison" class="nav-link" data-scroll-target="#case-study-model-comparison">Case Study — Model Comparison</a>
+  <ul class="collapse">
+  <li><a href="#data-and-setup" id="toc-data-and-setup" class="nav-link" data-scroll-target="#data-and-setup">Data and Setup</a></li>
+  <li><a href="#models-compared" id="toc-models-compared" class="nav-link" data-scroll-target="#models-compared">Models Compared</a></li>
+  <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a></li>
+  <li><a href="#takeaway" id="toc-takeaway" class="nav-link" data-scroll-target="#takeaway">Takeaway</a></li>
+  </ul></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content" tabindex="-1">
+
+
+<!-- source: https://github.com/gadenbuie/garrickadenbuie-com/blob/main/_partials/title-block-link-buttons/title-block.html -->
+<!-- 
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title"> 
+-->
+<!-- <header id="title-block-header" class="quarto-title-block default page-columns"> -->
+<!-- <div class="quarto-title page-columns page-full featured-image p-4" style="background-image: url(featured.png), url(featured.jpg), url(../featured.jpg);"> -->
+
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>In this post, I will go over several measures used to assess a survival model’s predictive performance: Harrell’s C-index, time-dependent AUC and its integrated version (iAUC), and the Brier score and its integrated version (IBS). I then use the Brier score to compare several models on the same data set.</p>
+</section>
+<section id="harrells-c-index" class="level2">
+<h2 class="anchored" data-anchor-id="harrells-c-index">Harrell’s C Index</h2>
+<p>The intuition behind Harrell’s C-index is as follows. For patient <span class="math inline">\(i\)</span>, our risk model assigns a risk score <span class="math inline">\(\eta_i\)</span>. If our risk model is any good, patients who had shorter times-to-disease should have higher risk scores. Boiling this intuition down to two patients: the patient with the higher risk score should have a shorter time-to-disease.</p>
+<p>We can compute the C-index in the following way: For every pair of patients <span class="math inline">\(i\)</span> and <span class="math inline">\(j\)</span> (with <span class="math inline">\(i \neq j\)</span>), look at their risk scores and times-to-event.</p>
+<ol type="1">
+<li><p>If both <span class="math inline">\(T_i\)</span> and <span class="math inline">\(T_j\)</span> are not censored, then we can observe when both patients got the disease. We say that the pair <span class="math inline">\((i, j)\)</span> is a <strong>concordant pair</strong> if <span class="math inline">\(\eta_i &gt; \eta_j\)</span> and <span class="math inline">\(T_i &lt; T_j\)</span>, and it is a <strong>discordant pair</strong> if <span class="math inline">\(\eta_i &gt; \eta_j\)</span> and <span class="math inline">\(T_i &gt; T_j\)</span>.</p></li>
+<li><p>If both <span class="math inline">\(T_i\)</span> and <span class="math inline">\(T_j\)</span> are censored, then we don’t know who got the disease first (if at all), so we don’t consider this pair in the computation.</p></li>
+<li><p>If one of <span class="math inline">\(T_i\)</span> and <span class="math inline">\(T_j\)</span> is censored, we only observe one disease. Let’s say we observe patient <span class="math inline">\(i\)</span> getting disease at time <span class="math inline">\(T_i\)</span>, and that <span class="math inline">\(T_j\)</span> is censored. (The same logic holds for the reverse situation.)</p>
+<p>A. If <span class="math inline">\(T_j &lt; T_i\)</span>, then we don’t know for sure who got the disease first, so we don’t consider this pair in the computation.</p>
+<p>B. If <span class="math inline">\(T_j &gt; T_i\)</span>, then we know for sure that patient <span class="math inline">\(i\)</span> got the disease first. Hence, <span class="math inline">\((i, j)\)</span> is a <strong>concordant pair</strong> if <span class="math inline">\(\eta_i &gt; \eta_j\)</span>, and is a <strong>discordant pair</strong> if <span class="math inline">\(\eta_i &lt; \eta_j\)</span>.</p></li>
+</ol>
+<p>Harrell’s C-index is simply the proportion of concordant pairs out of all valid pairs:</p>
+<p><span class="math display">\[
+c = \frac{\# \text{ concordant pairs}}{\# \text{ concordant pairs} + \# \text{ discordant pairs}}.
+\]</span></p>
+<p>The logic above can be expressed succinctly in a single formula, where <span class="math inline">\(d_j = 1\)</span> if subject <span class="math inline">\(j\)</span>’s event was observed and <span class="math inline">\(0\)</span> if it was censored (adapted from <a href="#references">Reference 2</a>):</p>
+<p><span class="math display">\[
+c = \frac{\sum_{i \neq j} \mathbf{1}\{\eta_i &lt; \eta_j\} \mathbf{1}\{T_i &gt; T_j\} d_j}{\sum_{i \neq j} \mathbf{1}\{T_i &gt; T_j\} d_j}.
+\]</span></p>
+<p>Values of c near 0.5 indicate that the risk score predictions are no better than a coin flip in determining which patient will live longer. Values near 1 indicate that the risk scores are good at determining which of two patients will have the disease first. Values near 0 mean that the risk scores are worse than a coin flip: you might be better off concluding the opposite of what the risk scores tell you.</p>
+</section>
+<section id="time-dependent-auc-and-integrated-auc" class="level2">
+<h2 class="anchored" data-anchor-id="time-dependent-auc-and-integrated-auc">Time-dependent AUC and Integrated AUC</h2>
+<p>The Area Under the Curve (AUC) of the ROC curve is widely used for classification models of a binary outcome. Harrell’s C generalizes it: for a binary outcome the two are identical, and both answer the question “for a randomly chosen pair of subjects with different outcomes, what’s the probability the model ranked them correctly?” For survival data, a pair is ranked correctly when the subject with the higher predicted risk has the event first. That is:</p>
+<p><span class="math display">\[
+C = \text{AUC} = P(\text{higher predicted risk for the subject who had the event first})
+\]</span></p>
+<p>In the case of survival analysis, Harrell’s C provides a global measure of the model’s ability to distinguish between subjects who have the event and those who don’t. It doesn’t assess the model’s discriminating ability at a specific time point. The idea of time-dependent AUC is to pick a time point <span class="math inline">\(t\)</span> and treat the event status (event happened or not) <em>by</em> that time point as the binary outcome. Time-dependent AUC asks: “for subjects who had the event by <span class="math inline">\(t\)</span> vs.&nbsp;those still event-free at <span class="math inline">\(t\)</span>, how well does the model’s predicted survival probability at <span class="math inline">\(t\)</span> separate the two groups?”</p>
+<section id="inverse-probability-of-censoring-weights-ipcw" class="level3">
+<h3 class="anchored" data-anchor-id="inverse-probability-of-censoring-weights-ipcw">Inverse Probability of Censoring Weights (IPCW)</h3>
+<p>When computing time-dependent AUC, we need to classify subjects as having event or event-free at time <span class="math inline">\(t\)</span>. The problem is that censored subjects — those who left the study before time <span class="math inline">\(t\)</span> — have an unknown true status and would have to be excluded. Excluding them creates bias. If censored subjects are systematically different from those who remain observable, excluding them distorts the AUC calculation.</p>
+<p>The solution (Graf et al.&nbsp;1999 <a href="#references">Reference 7</a>, extended by Gerds &amp; Schumacher 2006 <a href="#references">Reference 8</a>) is to reweight uncensored observations to compensate for the unobservable ones. Each subject receives a weight inversely proportional to their probability of <em>not being censored</em> at their observation time:</p>
+<p><span class="math display">\[
+w_i = \frac{1}{\hat{G}(t_i)}
+\]</span></p>
+<p>where <span class="math inline">\(\hat{G}(t)\)</span> is the Kaplan–Meier estimate of the censoring survival function — the probability of remaining uncensored up to time <span class="math inline">\(t\)</span>.</p>
+<p>To illustrate the idea, say we have 5 subjects and we want to compute AUC at <span class="math inline">\(t = 365\)</span> days:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Subject</th>
+<th>Time</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>90 days</td>
+<td>Event</td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>180 days</td>
+<td>Censored</td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>270 days</td>
+<td>Event</td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>365 days</td>
+<td>Event-free</td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>365 days</td>
+<td>Event-free</td>
+</tr>
+</tbody>
+</table>
+<p>With IPCW, instead of simply dropping B, we estimate the censoring distribution <span class="math inline">\(\hat{G}(t)\)</span> with Kaplan–Meier, treating censoring as the “event”. The only censoring happens at day 180, when 4 subjects (B, C, D and E) are still under observation, so <span class="math inline">\(\hat{G}(t) = 1\)</span> before day 180 and <span class="math inline">\(\hat{G}(t) = 3/4 = 0.75\)</span> from day 180 on.</p>
+<p>Each subject whose status at day 365 is known gets the weight <span class="math inline">\(1/\hat{G}\)</span>, evaluated at their event time if they had the event, and at <span class="math inline">\(t = 365\)</span> if they are still event-free:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Subject</th>
+<th>Status at day 365</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td>Event (day 90)</td>
+<td><span class="math inline">\(1/\hat{G}(90) = 1\)</span></td>
+</tr>
+<tr class="even">
+<td>B</td>
+<td>Unknown (censored at day 180)</td>
+<td><span class="math inline">\(0\)</span></td>
+</tr>
+<tr class="odd">
+<td>C</td>
+<td>Event (day 270)</td>
+<td><span class="math inline">\(1/\hat{G}(270) = 1.33\)</span></td>
+</tr>
+<tr class="even">
+<td>D</td>
+<td>Event-free</td>
+<td><span class="math inline">\(1/\hat{G}(365) = 1.33\)</span></td>
+</tr>
+<tr class="odd">
+<td>E</td>
+<td>Event-free</td>
+<td><span class="math inline">\(1/\hat{G}(365) = 1.33\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>A had its event before any censoring happened, so it needs no correction. C, D and E were all still under observation when B was lost, so each is upweighted to stand in for B. The weights add up to 5, the original number of subjects: B’s share is spread across the subjects who, like B, were still being followed at day 180. In general, a subject with a low probability of avoiding censoring gets a higher weight — they are doing more representational work in the calculation.</p>
+<p>IPCW does not recover subject B’s true outcome. It reweights the observed subjects so that the calculation still reflects the full population, accounting for those who were lost.</p>
+<p>It’s worth noting that the key assumption of IPCW is that <strong>censoring is independent of the outcome given covariates</strong> (non-informative censoring).</p>
+</section>
+<section id="integrated-auc-iauc" class="level3">
+<h3 class="anchored" data-anchor-id="integrated-auc-iauc">Integrated AUC (iAUC)</h3>
+<p>Computing time-dependent AUC at a single time point tells us how well the model discriminates at that specific horizon. But we often want a single summary of discrimination across the <em>entire</em> follow-up period. That is what the Integrated AUC (iAUC) provides.</p>
+<section id="definition" class="level4">
+<h4 class="anchored" data-anchor-id="definition">Definition</h4>
+<p>On continuous time, the iAUC is defined as:</p>
+<p><span class="math display">\[
+\text{iAUC} = \int \text{AUC}(t) \cdot w(t) \, dt
+\]</span></p>
+<p>where <span class="math inline">\(w(t)\)</span> is the weight of <span class="math inline">\(AUC(t)\)</span>. Note that this is different from the IPCW for subjects introduced in the previous section.</p>
+<p>In practice, since AUC is evaluated at a set of time points <span class="math inline">\(t_1, t_2, \ldots, t_k\)</span>, the Integrated AUC is calculated as:</p>
+<p><span class="math display">\[
+\text{iAUC} = \frac{\sum_{j=1}^{k} \text{AUC}(t_j) \cdot w_j}{\sum_{j=1}^{k} w_j}
+\]</span></p>
+<p>where <span class="math inline">\(w_j\)</span> is the weight for the AUC at time <span class="math inline">\(t_j\)</span>. The weights <span class="math inline">\(w(t)\)</span> are not arbitrary — Heagerty and Zheng (2005) <a href="#references">Reference 9</a> showed that under the setting <span class="math inline">\(w(t) \propto f(t) \cdot S(t)\)</span>, where <span class="math inline">\(f(t)\)</span> is the marginal density of event times and <span class="math inline">\(S(t)\)</span> is the survival function, iAUC becomes equivalent to concordance — the probability that the model correctly ranks two randomly chosen subjects by their event times — connecting it directly to Harrell’s C-statistic.</p>
+<p>Unlike Harrell’s C — which uses a single risk score per subject and implicitly averages over all pairs — iAUC respects the fact that predicted survival probabilities change over time. A model that discriminates well at 100 days but poorly at 400 days will show this pattern in the AUC curve, and the iAUC will reflect both.</p>
+<p>Therefore, it’s recommended that one always plot the AUC curve alongside reporting iAUC. The summary statistic tells you <em>how much</em> discrimination the model has overall; the curve tells you <em>when</em>.</p>
+</section>
+</section>
+</section>
+<section id="brier-score" class="level2">
+<h2 class="anchored" data-anchor-id="brier-score">Brier Score</h2>
+<p>The Brier score can be thought of as the survival analysis analogue of the mean squared error in traditional regression analysis. It is the average squared distance between the predicted survival probability and the observed survival status. In the absence of censoring, it can be expressed as:</p>
+<p><span class="math display">\[
+B(t) = \frac{1}{N}\sum^N_{i=1}(\hat{S}_{it}-Y_{it})^2
+\]</span></p>
+<p>where <span class="math inline">\(\hat{S}_{it}\)</span> is the predicted survival probability of subject <span class="math inline">\(i\)</span> at time <span class="math inline">\(t\)</span>, and <span class="math inline">\(Y_{it}\)</span> is the observed survival status of subject <span class="math inline">\(i\)</span> at time <span class="math inline">\(t\)</span> (1 if still event-free, 0 otherwise).</p>
+<p>When censoring exists, the squared distances need to be weighted using IPCW. A model that predicts 0.5 for everyone scores 0.25, so a Brier score below 0.25 is commonly used as a rough benchmark for a useful model; lower is better.</p>
+<p>Like time-dependent AUC, there is one Brier score for each time point. The IPCW-weighted Brier score at a fixed horizon <span class="math inline">\(T\)</span> is:</p>
+<p><span class="math display">\[
+\text{BS}(T) = \frac{1}{n} \sum_{i=1}^{n} \left[
+  \frac{(0 - \hat{S}(T \mid x_i))^2 \cdot \mathbf{1}(t_i \leq T,\, \delta_i = 1)}{\hat{G}(t_i)}
+  +
+  \frac{(1 - \hat{S}(T \mid x_i))^2 \cdot \mathbf{1}(t_i &gt; T)}{\hat{G}(T)}
+\right]
+\]</span></p>
+<p>where <span class="math inline">\(\hat{S}(T \mid x_i)\)</span> is the predicted survival probability of subject <span class="math inline">\(i\)</span> at <span class="math inline">\(T\)</span>, and <span class="math inline">\(\delta_i = 1\)</span> if the event was observed. The terms correspond to:</p>
+<ul>
+<li><strong>Events before <span class="math inline">\(T\)</span></strong>: subjects who experienced the event by the horizon, upweighted by <span class="math inline">\(1/\hat{G}(t_i)\)</span> to represent censored subjects who “would have” had the event.</li>
+<li><strong>Survivors past <span class="math inline">\(T\)</span></strong>: subjects still event-free at <span class="math inline">\(T\)</span> (whether censored after <span class="math inline">\(T\)</span> or still under follow-up), weighted by <span class="math inline">\(1/\hat{G}(T)\)</span>.</li>
+<li>Subjects censored <em>before</em> <span class="math inline">\(T\)</span> contribute nothing — their outcome is unknown.</li>
+</ul>
+<p>To evaluate predictive accuracy across all time points, as with time-dependent AUC, we can either plot the Brier scores over time or calculate a summary score, the Integrated Brier Score (IBS).</p>
+<section id="integrated-brier-score" class="level3">
+<h3 class="anchored" data-anchor-id="integrated-brier-score">Integrated Brier Score</h3>
+<p>Because choosing a single horizon <span class="math inline">\(T\)</span> is arbitrary, it is common to integrate over time:</p>
+<p><span class="math display">\[
+\text{IBS} = \frac{1}{t_{\max} - t_{\min}} \int_{t_{\min}}^{t_{\max}} \text{BS}(t)\, dt
+\]</span></p>
+</section>
+</section>
+<section id="case-study-model-comparison" class="level2">
+<h2 class="anchored" data-anchor-id="case-study-model-comparison">Case Study — Model Comparison</h2>
+<section id="data-and-setup" class="level3">
+<h3 class="anchored" data-anchor-id="data-and-setup">Data and Setup</h3>
+<p>The dataset used in this case study is a subset of the <a href="https://hbiostat.org/data/repo/support2csv.zip">SUPPORT study</a> (Study to Understand Prognoses and Preferences for Outcomes and Risks of Treatments), a prospective cohort study of seriously ill hospitalized adults. The outcome of interest is time to death, with right-censoring for patients who survived the study period.</p>
+<p>After preprocessing, the analytic dataset contains <strong>335 patients</strong> (154 deaths), split 50/50 into training and test sets. The training set has approximately 78 observed deaths across 13 predictors — an Events-Per-Variable (EPV) ratio of ~6, below the commonly recommended threshold of 10. The predictors include age, sex, disease group (<code>dzgroup</code>), number of comorbidities, coma score, ADL scale, race, and several physiologic measurements (mean blood pressure, heart rate, respiratory rate, temperature, creatinine).</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Reproducibility
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Every random step in the code below uses a fixed seed (<code>random_state=1234</code> / <code>seed=1234</code>), so re-running it gives identical results. The results in this post were produced with Python packages scikit-survival 0.28.0, lifelines 0.30.3, xgboost 3.2.0, scikit-learn 1.9.1, numpy 2.4.6 and pandas 2.3.3. Other versions may give slightly different numbers.</p>
+</div>
+</div>
+<div id="3c28f276" class="cell" data-execution_count="1">
+<details class="code-fold">
+<summary>Imports and helper functions</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pandas <span class="im">as</span> pd</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> train_test_split</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.preprocessing <span class="im">import</span> StandardScaler</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sksurv.ensemble <span class="im">import</span> RandomSurvivalForest, GradientBoostingSurvivalAnalysis</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sksurv.linear_model <span class="im">import</span> CoxPHSurvivalAnalysis</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sksurv.metrics <span class="im">import</span> brier_score, integrated_brier_score</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> lifelines <span class="im">import</span> WeibullAFTFitter, LogNormalAFTFitter</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> patsy <span class="im">import</span> dmatrix</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> xgboost <span class="im">as</span> xgb</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_surv_array(df, time_col<span class="op">=</span><span class="st">'event_time'</span>, event_col<span class="op">=</span><span class="st">'death'</span>):</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.array(</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        [(<span class="bu">bool</span>(e), t) <span class="cf">for</span> e, t <span class="kw">in</span> <span class="bu">zip</span>(df[event_col], df[time_col])],</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>        dtype<span class="op">=</span>[(<span class="st">"event"</span>, <span class="bu">bool</span>), (<span class="st">'time'</span>, <span class="bu">float</span>)]</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> surv_probs_from_sksurv(model, X, times):</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""RSF, Cox PH, GBM — predict_survival_function returns StepFunction objects"""</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    surv_fns <span class="op">=</span> model.predict_survival_function(X)</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.array([</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        np.interp(times, fn.x, fn.y) <span class="cf">for</span> fn <span class="kw">in</span> surv_fns</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    ])</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> surv_probs_from_lifelines(model, X, times):</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Weibull AFT, Log-normal AFT — predict_survival_function returns a DataFrame"""</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    sf <span class="op">=</span> model.predict_survival_function(X)</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.array([</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>        np.interp(times, sf.index, sf.iloc[:, i]) <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(sf.shape[<span class="dv">1</span>])</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    ])</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> xgb_aft_surv_probs(model, dmatrix, eval_times, scale<span class="op">=</span><span class="fl">1.0</span>):</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""XGBoost AFT with extreme-value (Weibull) loss — S(t) = exp(-exp((log(t)-mu)/scale))"""</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    log_time_pred <span class="op">=</span> model.predict(dmatrix)</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.array([</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>        np.exp(<span class="op">-</span>np.exp((np.log(eval_times) <span class="op">-</span> mu) <span class="op">/</span> scale))</span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> mu <span class="kw">in</span> log_time_pred</span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    ])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<div id="c43fc613" class="cell" data-execution_count="2">
+<details class="code-fold">
+<summary>Data preparation</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>acute <span class="op">=</span> pd.read_csv(<span class="st">'acute_clean.csv'</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>cat_cols <span class="op">=</span> [<span class="st">"sex"</span>, <span class="st">"dzgroup"</span>, <span class="st">"race2"</span>]</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>num_cols <span class="op">=</span> [<span class="st">"age"</span>, <span class="st">"num_co"</span>, <span class="st">"scoma"</span>, <span class="st">"adlsc"</span>, <span class="st">"meanbp"</span>, <span class="st">"hrt"</span>, <span class="st">"resp"</span>, <span class="st">"temp"</span>, <span class="st">"crea"</span>]</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>train_data, test_data <span class="op">=</span> train_test_split(acute, test_size<span class="op">=</span><span class="fl">0.5</span>, random_state<span class="op">=</span><span class="dv">1234</span>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>train_data <span class="op">=</span> train_data.rename(columns<span class="op">=</span>{<span class="st">'num.co'</span>: <span class="st">'num_co'</span>})</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>test_data  <span class="op">=</span> test_data.rename(columns<span class="op">=</span>{<span class="st">'num.co'</span>: <span class="st">'num_co'</span>})</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co"># one-hot encode categoricals for sksurv models</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>train_enc <span class="op">=</span> pd.get_dummies(train_data[cat_cols <span class="op">+</span> num_cols], drop_first<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>test_enc  <span class="op">=</span> pd.get_dummies(test_data[cat_cols <span class="op">+</span> num_cols],  drop_first<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>train_enc, test_enc <span class="op">=</span> train_enc.align(test_enc, join<span class="op">=</span><span class="st">"left"</span>, axis<span class="op">=</span><span class="dv">1</span>, fill_value<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co"># scaled features for XGBoost AFT</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>scaler <span class="op">=</span> StandardScaler()</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>train_enc_scaled <span class="op">=</span> pd.DataFrame(scaler.fit_transform(train_enc), columns<span class="op">=</span>train_enc.columns)</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>test_enc_scaled  <span class="op">=</span> pd.DataFrame(scaler.transform(test_enc),      columns<span class="op">=</span>test_enc.columns)</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>y_train <span class="op">=</span> make_surv_array(train_data)</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>y_test  <span class="op">=</span> make_surv_array(test_data)</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co"># spline feature matrices for Weibull (spline) — natural cubic splines via patsy</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>formula_all <span class="op">=</span> (</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    <span class="st">"cr(age, df=3) + sex + dzgroup + num_co + scoma "</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    <span class="st">"+ adlsc + I(adlsc**2) + race2 "</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    <span class="st">"+ cr(meanbp, df=3) + cr(hrt, df=3) "</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="st">"+ cr(resp, df=3) + cr(temp, df=3) + cr(crea, df=3) - 1"</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>X_all_train <span class="op">=</span> dmatrix(formula_all, train_data, return_type<span class="op">=</span><span class="st">"dataframe"</span>)</span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>X_all_test  <span class="op">=</span> dmatrix(formula_all, test_data,  return_type<span class="op">=</span><span class="st">"dataframe"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="models-compared" class="level3">
+<h3 class="anchored" data-anchor-id="models-compared">Models Compared</h3>
+<p>Seven models are fit on the training set and evaluated on the held-out test set:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Family</th>
+<th>Key choices</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Random Survival Forest</td>
+<td>Non-parametric</td>
+<td>500 trees, <code>max_leaf_nodes=3</code></td>
+</tr>
+<tr class="even">
+<td>Cox PH</td>
+<td>Semi-parametric</td>
+<td>Ridge penalty α=10 (see note below)</td>
+</tr>
+<tr class="odd">
+<td>Weibull AFT (linear)</td>
+<td>Parametric</td>
+<td>Selected predictors, linear terms</td>
+</tr>
+<tr class="even">
+<td>Weibull AFT (spline)</td>
+<td>Parametric</td>
+<td>All predictors, natural cubic splines</td>
+</tr>
+<tr class="odd">
+<td>Log-normal AFT</td>
+<td>Parametric</td>
+<td>Selected predictors, linear terms</td>
+</tr>
+<tr class="even">
+<td>GBM (Cox)</td>
+<td>Semi-parametric</td>
+<td>200 rounds, depth 4, subsample 0.8</td>
+</tr>
+<tr class="odd">
+<td>XGBoost AFT</td>
+<td>Tree-based (parametric loss)</td>
+<td>Weibull loss; unstable on this dataset — shown for reference only</td>
+</tr>
+</tbody>
+</table>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Unpenalized Cox PH predicted near-zero survival for virtually all test subjects beyond day 156 — a consequence of the Breslow baseline hazard accumulating excessive hazard when EPV ≈ 6 inflates the coefficients. A ridge penalty of α = 10 shrinks the coefficients toward zero, anchoring the baseline survival function closer to the Kaplan–Meier estimate and restoring calibration.</p>
+</div>
+</div>
+<div id="657f0750" class="cell" data-execution_count="3">
+<details class="code-fold">
+<summary>Model fitting</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Random Survival Forest</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>rsf <span class="op">=</span> RandomSurvivalForest(</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    n_estimators<span class="op">=</span><span class="dv">500</span>, max_features<span class="op">=</span><span class="st">"sqrt"</span>,</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    max_leaf_nodes<span class="op">=</span><span class="dv">3</span>, random_state<span class="op">=</span><span class="dv">1234</span>, n_jobs<span class="op">=-</span><span class="dv">1</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>rsf.fit(train_enc, y_train)</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Cox PH — ridge penalty α=10 required; unpenalized Cox collapses at EPV≈6</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>cox <span class="op">=</span> CoxPHSurvivalAnalysis(ties<span class="op">=</span><span class="st">"efron"</span>, alpha<span class="op">=</span><span class="fl">10.0</span>)</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>cox.fit(train_enc, y_train)</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Weibull AFT — linear terms, selected predictors</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>weibull_linear <span class="op">=</span> WeibullAFTFitter()</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>weibull_linear.fit(</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    train_data[[<span class="st">"event_time"</span>,<span class="st">"death"</span>,<span class="st">"age"</span>,<span class="st">"dzgroup"</span>,<span class="st">"num_co"</span>,<span class="st">"race2"</span>,<span class="st">"temp"</span>,<span class="st">"crea"</span>]],</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>    duration_col<span class="op">=</span><span class="st">"event_time"</span>, event_col<span class="op">=</span><span class="st">"death"</span>,</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    formula<span class="op">=</span><span class="st">"age + C(dzgroup) + num_co + race2 + temp + crea"</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Weibull AFT — natural cubic splines on all continuous predictors</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>weibull_all <span class="op">=</span> WeibullAFTFitter()</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>weibull_all.fit(</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>    pd.concat([X_all_train, train_data[[<span class="st">"event_time"</span>,<span class="st">"death"</span>]]], axis<span class="op">=</span><span class="dv">1</span>),</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>    duration_col<span class="op">=</span><span class="st">"event_time"</span>, event_col<span class="op">=</span><span class="st">"death"</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="co"># 5. Log-normal AFT</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>lognormal <span class="op">=</span> LogNormalAFTFitter()</span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>lognormal.fit(</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>    train_data[[<span class="st">"event_time"</span>,<span class="st">"death"</span>,<span class="st">"age"</span>,<span class="st">"dzgroup"</span>,<span class="st">"num_co"</span>,<span class="st">"race2"</span>,<span class="st">"adlsc"</span>]],</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>    duration_col<span class="op">=</span><span class="st">"event_time"</span>, event_col<span class="op">=</span><span class="st">"death"</span>,</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>    formula<span class="op">=</span><span class="st">"age + C(dzgroup) + num_co + race2 + adlsc"</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a><span class="co"># 6. GBM (Cox partial likelihood)</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>gbm <span class="op">=</span> GradientBoostingSurvivalAnalysis(</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    n_estimators<span class="op">=</span><span class="dv">200</span>, learning_rate<span class="op">=</span><span class="fl">0.05</span>,</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    max_depth<span class="op">=</span><span class="dv">4</span>, subsample<span class="op">=</span><span class="fl">0.8</span>, random_state<span class="op">=</span><span class="dv">1234</span></span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>gbm.fit(train_enc, y_train)</span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a><span class="co"># 7. XGBoost AFT — Weibull (extreme-value) loss</span></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_aft_bounds(df, time_col<span class="op">=</span><span class="st">'event_time'</span>, event_col<span class="op">=</span><span class="st">'death'</span>):</span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>    lower <span class="op">=</span> df[time_col].values.astype(<span class="bu">float</span>)</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>    upper <span class="op">=</span> df[time_col].values.astype(<span class="bu">float</span>)</span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>    upper[df[event_col] <span class="op">==</span> <span class="dv">0</span>] <span class="op">=</span> np.inf  <span class="co"># censored: unknown upper bound</span></span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lower, upper</span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>dtrain_aft <span class="op">=</span> xgb.DMatrix(train_enc_scaled)</span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>lower, upper <span class="op">=</span> make_aft_bounds(train_data)</span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>dtrain_aft.set_float_info(<span class="st">'label_lower_bound'</span>, lower)</span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>dtrain_aft.set_float_info(<span class="st">'label_upper_bound'</span>, upper)</span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a>params_aft <span class="op">=</span> {</span>
+<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a>    <span class="st">'objective'</span>:                   <span class="st">'survival:aft'</span>,</span>
+<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a>    <span class="st">'aft_loss_distribution'</span>:       <span class="st">'extreme'</span>,</span>
+<span id="cb3-57"><a href="#cb3-57" aria-hidden="true" tabindex="-1"></a>    <span class="st">'aft_loss_distribution_scale'</span>: <span class="fl">1.0</span>,</span>
+<span id="cb3-58"><a href="#cb3-58" aria-hidden="true" tabindex="-1"></a>    <span class="st">'eval_metric'</span>:                 <span class="st">'aft-nloglik'</span>,</span>
+<span id="cb3-59"><a href="#cb3-59" aria-hidden="true" tabindex="-1"></a>    <span class="st">'learning_rate'</span>:               <span class="fl">0.01</span>,</span>
+<span id="cb3-60"><a href="#cb3-60" aria-hidden="true" tabindex="-1"></a>    <span class="st">'max_depth'</span>:                   <span class="dv">2</span>,</span>
+<span id="cb3-61"><a href="#cb3-61" aria-hidden="true" tabindex="-1"></a>    <span class="st">'reg_lambda'</span>:                  <span class="dv">10</span>,</span>
+<span id="cb3-62"><a href="#cb3-62" aria-hidden="true" tabindex="-1"></a>    <span class="st">'base_score'</span>:                  <span class="fl">5.0</span>,   <span class="co"># log(~150 days) — sensible midpoint</span></span>
+<span id="cb3-63"><a href="#cb3-63" aria-hidden="true" tabindex="-1"></a>    <span class="st">'seed'</span>:                        <span class="dv">1234</span>,</span>
+<span id="cb3-64"><a href="#cb3-64" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb3-65"><a href="#cb3-65" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-66"><a href="#cb3-66" aria-hidden="true" tabindex="-1"></a>model_aft_xgb <span class="op">=</span> xgb.train(params_aft, dtrain_aft, num_boost_round<span class="op">=</span><span class="dv">500</span>, verbose_eval<span class="op">=</span><span class="dv">100</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="results" class="level3">
+<h3 class="anchored" data-anchor-id="results">Results</h3>
+<div id="59dd37c4" class="cell" data-execution_count="4">
+<details class="code-fold">
+<summary>Brier score evaluation and plot</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>eval_times <span class="op">=</span> np.percentile(test_data[<span class="st">"event_time"</span>], np.linspace(<span class="dv">5</span>, <span class="dv">95</span>, <span class="dv">19</span>))</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>probs_rsf         <span class="op">=</span> surv_probs_from_sksurv(rsf, test_enc, eval_times)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>probs_cox         <span class="op">=</span> surv_probs_from_sksurv(cox, test_enc, eval_times)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>probs_weibull_lin <span class="op">=</span> surv_probs_from_lifelines(</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    weibull_linear, test_data[[<span class="st">"age"</span>,<span class="st">"dzgroup"</span>,<span class="st">"num_co"</span>,<span class="st">"race2"</span>,<span class="st">"temp"</span>,<span class="st">"crea"</span>]], eval_times</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>probs_weibull_all <span class="op">=</span> surv_probs_from_lifelines(weibull_all, X_all_test, eval_times)</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>probs_lognormal   <span class="op">=</span> surv_probs_from_lifelines(</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    lognormal, test_data[[<span class="st">"age"</span>,<span class="st">"dzgroup"</span>,<span class="st">"num_co"</span>,<span class="st">"race2"</span>,<span class="st">"adlsc"</span>]], eval_times</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>probs_gbm         <span class="op">=</span> surv_probs_from_sksurv(gbm, test_enc, eval_times)</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>probs_xgb_aft     <span class="op">=</span> xgb_aft_surv_probs(</span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    model_aft_xgb, xgb.DMatrix(test_enc_scaled), eval_times</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>models <span class="op">=</span> {</span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    <span class="st">"RSF"</span>:              probs_rsf,</span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Cox PH"</span>:           probs_cox,</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Weibull (linear)"</span>: probs_weibull_lin,</span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Weibull (spline)"</span>: probs_weibull_all,</span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Log-normal"</span>:       probs_lognormal,</span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    <span class="st">"GBM (Cox)"</span>:        probs_gbm,</span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>    <span class="st">"XGBoost AFT"</span>:      probs_xgb_aft,</span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>brier_scores <span class="op">=</span> {}</span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>ibs_scores   <span class="op">=</span> {}</span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, probs <span class="kw">in</span> models.items():</span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>    times_out, bs <span class="op">=</span> brier_score(y_train, y_test, probs, eval_times)</span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>    ibs           <span class="op">=</span> integrated_brier_score(y_train, y_test, probs, eval_times)</span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    brier_scores[name] <span class="op">=</span> bs</span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>    ibs_scores[name]   <span class="op">=</span> ibs</span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>    t0, t1   <span class="op">=</span> <span class="bu">int</span>(times_out[<span class="dv">0</span>]), <span class="bu">int</span>(times_out[<span class="op">-</span><span class="dv">1</span>])</span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>    bs0, bs1 <span class="op">=</span> bs[<span class="dv">0</span>], bs[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>name<span class="sc">:&lt;22}</span><span class="ss"> IBS = </span><span class="sc">{</span>ibs<span class="sc">:.4f}</span><span class="ss">  |  Brier @ t=[</span><span class="sc">{</span>t0<span class="sc">}</span><span class="ss">,</span><span class="sc">{</span>t1<span class="sc">}</span><span class="ss">] = [</span><span class="sc">{</span>bs0<span class="sc">:.4f}</span><span class="ss">, </span><span class="sc">{</span>bs1<span class="sc">:.4f}</span><span class="ss">]"</span>)</span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">10</span>, <span class="dv">5</span>))</span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>colors <span class="op">=</span> {}</span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, bs <span class="kw">in</span> brier_scores.items():</span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>    line, <span class="op">=</span> ax.plot(eval_times, bs, label<span class="op">=</span><span class="ss">f"</span><span class="sc">{</span>name<span class="sc">}</span><span class="ss"> (IBS=</span><span class="sc">{</span>ibs_scores[name]<span class="sc">:.3f}</span><span class="ss">)"</span>)</span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>    colors[name] <span class="op">=</span> line.get_color()</span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a><span class="co"># label each curve's IBS at its right end, nudging labels apart so they don't overlap</span></span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>min_gap <span class="op">=</span> <span class="fl">0.012</span></span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>label_y <span class="op">=</span> {}</span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name <span class="kw">in</span> <span class="bu">sorted</span>(brier_scores, key<span class="op">=</span><span class="kw">lambda</span> n: brier_scores[n][<span class="op">-</span><span class="dv">1</span>]):</span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>    y <span class="op">=</span> brier_scores[name][<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> label_y:</span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>        y <span class="op">=</span> <span class="bu">max</span>(y, <span class="bu">max</span>(label_y.values()) <span class="op">+</span> min_gap)</span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>    label_y[name] <span class="op">=</span> y</span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, y <span class="kw">in</span> label_y.items():</span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>    ax.annotate(</span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>        <span class="ss">f"</span><span class="sc">{</span>ibs_scores[name]<span class="sc">:.3f}</span><span class="ss">"</span>,</span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a>        xy<span class="op">=</span>(eval_times[<span class="op">-</span><span class="dv">1</span>], brier_scores[name][<span class="op">-</span><span class="dv">1</span>]),</span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>        xytext<span class="op">=</span>(eval_times[<span class="op">-</span><span class="dv">1</span>] <span class="op">*</span> <span class="fl">1.02</span>, y),</span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>        textcoords<span class="op">=</span><span class="st">"data"</span>,</span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>        color<span class="op">=</span>colors[name],</span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>        va<span class="op">=</span><span class="st">"center"</span>,</span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a>        fontsize<span class="op">=</span><span class="dv">8</span></span>
+<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a>ax.axhline(<span class="fl">0.25</span>, color<span class="op">=</span><span class="st">"grey"</span>, linestyle<span class="op">=</span><span class="st">"--"</span>, linewidth<span class="op">=</span><span class="fl">0.8</span>, label<span class="op">=</span><span class="st">"0.25 threshold"</span>)</span>
+<span id="cb4-64"><a href="#cb4-64" aria-hidden="true" tabindex="-1"></a>ax.set_xlim(right<span class="op">=</span>eval_times[<span class="op">-</span><span class="dv">1</span>] <span class="op">*</span> <span class="fl">1.15</span>)</span>
+<span id="cb4-65"><a href="#cb4-65" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"Time (days)"</span>)</span>
+<span id="cb4-66"><a href="#cb4-66" aria-hidden="true" tabindex="-1"></a>ax.set_ylabel(<span class="st">"Brier Score"</span>)</span>
+<span id="cb4-67"><a href="#cb4-67" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Time-Dependent Brier Score by Model"</span>)</span>
+<span id="cb4-68"><a href="#cb4-68" aria-hidden="true" tabindex="-1"></a>ax.legend(fontsize<span class="op">=</span><span class="dv">8</span>)</span>
+<span id="cb4-69"><a href="#cb4-69" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb4-70"><a href="#cb4-70" aria-hidden="true" tabindex="-1"></a>plt.savefig(<span class="st">"brier_score_plot.png"</span>, dpi<span class="op">=</span><span class="dv">150</span>)</span>
+<span id="cb4-71"><a href="#cb4-71" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><a href="brier_score_plot.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Time-Dependent Brier Score by Model"><img src="brier_score_plot.png" class="img-fluid figure-img" alt="Time-Dependent Brier Score by Model"></a></p>
+<figcaption>Time-Dependent Brier Score by Model</figcaption>
+</figure>
+</div>
+<p>The Integrated Brier Score summarizes each curve in a single number (lower is better):</p>
+<div id="tbl-ibs" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-ibs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Integrated Brier Score by model, sorted from best to worst
+</figcaption>
+<div aria-describedby="tbl-ibs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>IBS</th>
+<th>Brier at day 14</th>
+<th>Brier at day 1,692</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Weibull (linear)</td>
+<td><strong>0.161</strong></td>
+<td>0.050</td>
+<td>0.121</td>
+</tr>
+<tr class="even">
+<td>Log-normal</td>
+<td>0.163</td>
+<td>0.048</td>
+<td>0.127</td>
+</tr>
+<tr class="odd">
+<td>Weibull (spline)</td>
+<td>0.178</td>
+<td>0.051</td>
+<td>0.148</td>
+</tr>
+<tr class="even">
+<td>Cox PH (ridge)</td>
+<td>0.196</td>
+<td>0.052</td>
+<td>0.274</td>
+</tr>
+<tr class="odd">
+<td>RSF</td>
+<td>0.200</td>
+<td>0.050</td>
+<td>0.182</td>
+</tr>
+<tr class="even">
+<td>GBM (Cox)</td>
+<td>0.206</td>
+<td>0.053</td>
+<td>0.150</td>
+</tr>
+<tr class="odd">
+<td>XGBoost AFT</td>
+<td>0.397</td>
+<td>0.054</td>
+<td>0.548</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>Six of the seven models stay below the 0.25 threshold for almost the entire follow-up period, indicating meaningful predictive signal. XGBoost AFT is the exception: it separates from the other models after about day 140, crosses 0.25 around day 240, reaches 0.40 by day 590 and ends at 0.55 — most likely a result of training instability on a small dataset. Cox PH also jumps above the threshold (0.27) at the very last time point, day 1,692. Few subjects are still at risk that late, so Brier scores at the tail are noisy; the IBS, which averages over the whole period, is a more reliable summary than any single point.</p>
+<p><strong>Parametric models lead.</strong> The linear Weibull AFT and log-normal AFT achieve the lowest Brier scores across virtually the entire time range: they hold around 0.17–0.19 through the middle of follow-up and fall to 0.12–0.13 by the end. Despite using considerably more parameters, the spline Weibull does slightly <em>worse</em> than its simpler linear counterpart (IBS 0.178 vs.&nbsp;0.161) — a textbook illustration of overfitting when EPV is low.</p>
+<p><strong>Tree-based models are competitive but not dominant.</strong> RSF tracks closely with the regularized Cox PH through most of the follow-up, staying around 0.20–0.22. GBM is the weakest of the six from about day 140 to day 1,100, hovering between 0.22 and 0.235, before dropping to 0.15 at the end.</p>
+</section>
+<section id="takeaway" class="level3">
+<h3 class="anchored" data-anchor-id="takeaway">Takeaway</h3>
+<p>On a dataset of this size, model flexibility looks more like a liability than an asset. The parametric AFT models — which encode strong distributional assumptions but have very few free parameters — outperform or match the tree-based methods that are often presumed to be more powerful. The practical lesson: <strong>choose model complexity in proportion to the information available in the data</strong>. With only ~80 training events, a simple, well-specified parametric model is a strong baseline that a flexible model has to beat, not the other way around.</p>
+<p>Two caveats keep this from being a general verdict. First, the comparison rests on a single 50/50 train/test split, and the gaps between the top models are small (an IBS of 0.161 vs.&nbsp;0.163 for the two best), so a different split, or repeated cross-validation, could reorder them. Second, the RSF was restricted to three leaves per tree (<code>max_leaf_nodes=3</code>), which limits how much structure it can learn; a tuned forest might close some of the gap.</p>
+</section>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ol type="1">
+<li>F. E. Harrell Jr.&nbsp;<a href="https://link.springer.com/book/10.1007/978-3-319-19425-7"><em>Regression Modeling Strategies: With Applications to Linear Models, Logistic and Ordinal Regression, and Survival Analysis</em></a>. Springer, 2015.</li>
+<li>N. Pantoja-Galicia, O. I. Okereke, D. Blacker, R. A. Betensky. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9523576/">Concordance Measures and Time-Dependent ROC Methods</a>. <em>Biostatistics &amp; Epidemiology</em>, 5(2):232–249, 2021.</li>
+<li>S. Y. Park, J. E. Park, H. Kim, S. H. Park. <a href="https://pubmed.ncbi.nlm.nih.gov/34269532/">Review of Statistical Methods for Evaluating the Performance of Survival or Other Time-to-Event Prediction Models (from Conventional to Deep Learning Approaches)</a>. <em>Korean Journal of Radiology</em>, 22(10):1697–1707, 2021.</li>
+<li><a href="https://statisticaloddsandends.wordpress.com/2019/10/26/what-is-harrells-c-index/">What is Harrell’s C-index?</a> — Statistical Odds &amp; Ends, 2019.</li>
+<li><a href="https://square.github.io/pysurvival/metrics/brier_score.html">Brier Score and Integrated Brier Score</a> — PySurvival documentation.</li>
+<li><a href="https://yardstick.tidymodels.org/reference/roc_auc_survival.html"><code>roc_auc_survival()</code></a> — yardstick (tidymodels) documentation.</li>
+<li>E. Graf, C. Schmoor, W. Sauerbrei, M. Schumacher. <a href="https://pubmed.ncbi.nlm.nih.gov/10474158/">Assessment and comparison of prognostic classification schemes for survival data</a>. <em>Statistics in Medicine</em>, 18(17–18):2529–2545, 1999.</li>
+<li>T. A. Gerds, M. Schumacher. <a href="https://pubmed.ncbi.nlm.nih.gov/17240660/">Consistent estimation of the expected Brier score in general survival models with right-censored event times</a>. <em>Biometrical Journal</em>, 48(6):1029–1040, 2006.</li>
+<li>P. J. Heagerty, Y. Zheng. <a href="https://pubmed.ncbi.nlm.nih.gov/15737082/">Survival model predictive accuracy and ROC curves</a>. <em>Biometrics</em>, 61(1):92–105, 2005.</li>
+</ol>
+
+
+</section>
+
+<a onclick="window.scrollTo(0, 0); return false;" role="button" id="quarto-back-to-top"><i class="bi bi-arrow-up"></i> Back to top</a><div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" id="quarto-reuse"><h2 class="anchored quarto-appendix-heading">Reuse</h2><div class="quarto-appendix-contents"><div><a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div></div></section><section class="quarto-appendix-contents" id="quarto-citation"><h2 class="anchored quarto-appendix-heading">Citation</h2><div><div class="quarto-appendix-secondary-label">For attribution, please cite this work as:</div><div id="ref-wang2026" class="csl-entry quarto-appendix-citeas" role="listitem">
+Wang, Ray. 2026. <span>“Survival Analysis - Part 6 - Quantifying
+Prediction Performance.”</span> August 26. <a href="https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/">https://changruiraywang.com/blog/2026-08-26-survival-predictive-performance/</a>.
+</div></div></section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/changruiraywang\.com");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>© 2026 Ray Wang ∙ Made with <a href="https://quarto.org">Quarto</a></p>
+</div>   
+    <div class="nav-footer-center">
+<p><a class="link-dark me-1" href="../../accessibility.html" title="Accessibility commitment" target="_blank" rel="noopener"><i class="fa-solid fa-universal-access" aria-label="universal-access"></i></a> <a class="link-dark me-1" href="https://linkedin.com/in/" title="LinkedIn" target="_blank" rel="noopener"><i class="fa-brands fa-linkedin" aria-label="linkedin"></i></a> <a class="link-dark me-1" href="https://github.com/" title="GitHub" target="_blank" rel="noopener"><i class="fa-brands fa-github" aria-label="github"></i></a> <a class="link-dark me-1" href="mailto:you@example.com" title="Email" target="_blank" rel="noopener"><i class="fa-solid fa-envelope" aria-label="envelope"></i></a></p>
+</div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="../../accessibility.html">
+<p>Accessibility</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../contact.html">
+<p>Contact</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../../license.html">
+<p>License</p>
+</a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="../../blog/index.xml">
+      <i class="bi bi-rss" role="img">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
+
+
+
+
+</body></html>
